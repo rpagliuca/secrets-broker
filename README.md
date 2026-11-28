@@ -266,6 +266,7 @@ key from its store and relays the session.
 | `targets[].jump` | Optional. Another target to connect through |
 | `targets[].via` | Optional, not with `jump`. A command (such as a VPN) to reach `address` through: one of its `forwards` must be `address`. The broker starts the command for the client when needed, kept up by this target's grant, and connects through its socket; the client never holds the key |
 | `targets[].forward` | Optional. `host:port` destinations allowed for `ssh -L` |
+| `targets[].forward_only` | Optional, needs `forward`. Refuses shell, exec and subsystems: the target only offers `ssh -L` to `forward` (a tunnel kept by a service) |
 
 The secret of a target is its private key in OpenSSH format, without
 passphrase, bound to the host part of `address`:
