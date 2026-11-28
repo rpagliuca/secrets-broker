@@ -61,6 +61,10 @@ type SSHTarget struct {
 	// Forward lists the host:port destinations the client may reach with
 	// local port forwarding (ssh -L). Empty means no forwarding.
 	Forward []string `json:"forward,omitempty"`
+	// ForwardOnly refuses every session channel (shell, exec, subsystem):
+	// the target only offers the local forwarding of Forward, as for a
+	// tunnel kept by a service. It needs Forward.
+	ForwardOnly bool `json:"forward_only,omitempty"`
 }
 
 func (t *SSHTarget) secretName() string {
@@ -127,6 +131,9 @@ func (c *SSH) validate() error {
 			if host, port, err := net.SplitHostPort(f); err != nil || host == "" || port == "" {
 				return fmt.Errorf("ssh target %q: forward %q must be host:port", t.Name, f)
 			}
+		}
+		if t.ForwardOnly && len(t.Forward) == 0 {
+			return fmt.Errorf("ssh target %q: forward_only needs forward", t.Name)
 		}
 		if t.Via != "" && t.Jump != "" {
 			return fmt.Errorf("ssh target %q: via and jump cannot be used together", t.Name)
@@ -342,6 +349,11 @@ func (p *SSHProxy) handle(c net.Conn) {
 	for nc := range chans {
 		switch nc.ChannelType() {
 		case "session":
+			if target.ForwardOnly {
+				p.record(ev, "denied", "this target only offers port forwarding", "ssh-session", "")
+				nc.Reject(ssh.Prohibited, "this target only offers port forwarding")
+				continue
+			}
 			go p.session(nc, up, ev)
 		case "direct-tcpip":
 			go p.forward(nc, up, target, ev)

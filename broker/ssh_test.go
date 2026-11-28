@@ -406,6 +406,44 @@ func TestSSHNothingIsForwardedUnlessConfigured(t *testing.T) {
 	}
 }
 
+func TestSSHForwardOnlyTargetRefusesSessions(t *testing.T) {
+	echo, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	go func() {
+		for {
+			c, err := echo.Accept()
+			if err != nil {
+				return
+			}
+			go func() { io.Copy(c, c); c.Close() }()
+		}
+	}()
+
+	h := newSSHHarness(t, func(cfg *SSH, _ *memStore) {
+		cfg.Targets[0].Forward = []string{echo.Addr().String()}
+		cfg.Targets[0].ForwardOnly = true
+	})
+	c := h.mustDial("web", "token-a")
+	if _, err := c.NewSession(); err == nil {
+		t.Fatal("a session was opened on a forward-only target")
+	}
+	if !h.audit.hasSSH("denied", "ssh-session", "") {
+		t.Fatalf("audit = %+v", h.audit.events)
+	}
+	conn, err := c.Dial("tcp", echo.Addr().String())
+	if err != nil {
+		t.Fatalf("forwarding on a forward-only target: %v", err)
+	}
+	io.WriteString(conn, "ping")
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "ping" {
+		t.Fatalf("echo = %q, %v", buf, err)
+	}
+}
+
 func TestSSHNeedsAGrantAndEndsWithIt(t *testing.T) {
 	h := newSSHHarness(t, nil)
 	g := NewGrants(Approval{Durations: []Duration{Duration(time.Hour)}}, nil, h.audit)
@@ -480,13 +518,14 @@ func TestSSHConfigIsValidated(t *testing.T) {
 	ok := SSHTarget{Name: "web", Address: "web.example.com:22", User: "deploy", Groups: []string{"team-a"}, HostKeys: []string{line}}
 	with := func(f func(*SSHTarget)) SSHTarget { t := ok; f(&t); return t }
 	for name, cfg := range map[string]SSH{
-		"listen on every interface": {Listen: ":8472", Targets: []SSHTarget{ok}},
-		"no targets":                {Listen: "127.0.0.1:8472"},
-		"no host key":               {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.HostKeys = nil })}},
-		"address without port":      {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Address = "web.example.com" })}},
-		"no group":                  {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Groups = nil })}},
-		"jump to itself":            {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Jump = "web" })}},
-		"jump to nowhere":           {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Jump = "gone" })}},
+		"listen on every interface":    {Listen: ":8472", Targets: []SSHTarget{ok}},
+		"no targets":                   {Listen: "127.0.0.1:8472"},
+		"no host key":                  {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.HostKeys = nil })}},
+		"address without port":         {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Address = "web.example.com" })}},
+		"no group":                     {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Groups = nil })}},
+		"jump to itself":               {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Jump = "web" })}},
+		"jump to nowhere":              {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.Jump = "gone" })}},
+		"forward_only without forward": {Listen: "127.0.0.1:8472", Targets: []SSHTarget{with(func(t *SSHTarget) { t.ForwardOnly = true })}},
 	} {
 		if err := cfg.validate(); err == nil {
 			t.Errorf("%s: accepted", name)
