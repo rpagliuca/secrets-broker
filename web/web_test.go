@@ -752,3 +752,22 @@ func TestGroupBoxesWithPasskey(t *testing.T) {
 		t.Fatal("the cooldown box is missing or unchecked")
 	}
 }
+
+// A refusal without cooldown stays in force for a while: the client reads it,
+// with the approver's text, the next time it asks.
+func TestRefusalWithoutCooldownWaitsForTheClient(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	var waited time.Duration
+	var pending func()
+	e.server.refusalGrace = 30 * time.Second
+	e.server.later = func(d time.Duration, f func()) { waited, pending = d, f }
+	body, kind := form(url.Values{"id": {"abc123"}, "quarantine": {"0"}, "why": {"peça só o escopo do repositório"}})
+	e.do("POST", "/deny", body, kind)
+	if len(e.fake.unblocked) != 0 || pending == nil || waited != 30*time.Second {
+		t.Fatalf("ended the cooldown at once: unblocked %v, waited %s", e.fake.unblocked, waited)
+	}
+	pending()
+	if got := strings.Join(e.fake.unblocked, ","); got != "S-1" {
+		t.Fatalf("unblocked = %q", got)
+	}
+}

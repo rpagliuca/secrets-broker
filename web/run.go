@@ -167,6 +167,8 @@ func NewServer(cfg *Config, opts Options) (*Server, *Login, error) {
 	}
 	s := &Server{
 		broker:          &SocketBroker{Socket: cfg.ControlSocket, Unit: cfg.BrokerUnit},
+		refusalGrace:    30 * time.Second,
+		later:           func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		passkeys:        passkeys,
 		names:           names,
 		risks:           risks,
