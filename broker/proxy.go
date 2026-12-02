@@ -35,7 +35,10 @@ type Server struct {
 	awsCache   map[string]awsCredentials
 	oauthCache map[string]oauthToken
 	cfCache    map[string]issuedToken // by client and credential
-	issueMu    sync.Mutex             // one token creation at a time
+	formCache  map[string]formSession // by credential
+	// formLoginMu keeps logins through a form one at a time.
+	formLoginMu sync.Mutex
+	issueMu     sync.Mutex // one token creation at a time
 
 	cmdMu   sync.Mutex // serialises start and stop of commands
 	runMu   sync.Mutex // guards running; taken alone or inside cmdMu
@@ -273,7 +276,13 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 		return
 	}
 	ev.Scope = scope
-	authz, needles, err := s.authorizationFor(r.Context(), p, cred, secret, host)
+	var authz, cookie string
+	var needles [][]byte
+	if cred.Scheme == "form_login" {
+		cookie, needles, err = s.formCookie(r.Context(), cred, secret)
+	} else {
+		authz, needles, err = s.authorizationFor(r.Context(), p, cred, secret, host)
+	}
 	if err != nil {
 		deny(http.StatusBadGateway, err.Error())
 		return
@@ -297,7 +306,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 			pr.Out.Header.Del("Accept-Encoding")
 			// The only place the secret is ever written. Whatever the
 			// client sent as Authorization is discarded.
-			pr.Out.Header.Set("Authorization", authz)
+			if cred.Scheme == "form_login" {
+				pr.Out.Header.Del("Authorization")
+				pr.Out.Header.Set("Cookie", withSessionCookie(pr.Out.Header, cred.FormLogin.Cookie, cookie))
+			} else {
+				pr.Out.Header.Set("Authorization", authz)
+			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			if resp.StatusCode == http.StatusSwitchingProtocols {
@@ -305,6 +319,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 			}
 			if ce := resp.Header.Get("Content-Encoding"); ce != "" && ce != "identity" {
 				return fmt.Errorf("response with Content-Encoding %q cannot be inspected", ce)
+			}
+			if cred.Scheme == "form_login" {
+				s.formResponse(cred, resp)
 			}
 			for _, values := range resp.Header {
 				for _, v := range values {

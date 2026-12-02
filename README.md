@@ -134,12 +134,13 @@ Unknown fields are rejected.
 | `credentials[].name` | Name in the audit log, and the secret name unless `secret` is set |
 | `credentials[].hosts` | Exact, lower-case host names; no wildcard, no port |
 | `credentials[].groups` | Client groups allowed to use the credential |
-| `credentials[].scheme` | `bearer`, `basic` with `username`, `oauth2` with `token_url`, `github_app` with `github_app`, or `cloudflare_token` with `cloudflare` |
+| `credentials[].scheme` | `bearer`, `basic` with `username`, `oauth2` with `token_url`, `github_app` with `github_app`, `cloudflare_token` with `cloudflare`, or `form_login` with `username` and `form_login` |
 | `credentials[].methods` | Optional list of allowed HTTP methods |
 | `credentials[].upstream` | Optional. Where the requests really go, as `http://host:port` or `https://host:port`, instead of `https://<host>`: a service on another port, or without TLS on a private network that is already encrypted. The client still talks HTTPS to the broker under the single name in `hosts`. With `http://` the credential crosses that network in clear text |
 | `credentials[].token_url` | For scheme `oauth2` (see "OAuth") |
 | `credentials[].github_app` | For scheme `github_app` (see "GitHub App") |
 | `credentials[].cloudflare` | For scheme `cloudflare_token` (see "Cloudflare tokens issued per client") |
+| `credentials[].form_login` | For scheme `form_login` (see "Sites with a login form") |
 | `credentials[].scopes` | Optional. Narrower names, each allowing some methods on some paths (see "Scopes") |
 | `credentials[].default` | The one used when several credentials serve a host and the client names none |
 | `services` | Optional. Clients without a person, each with a fixed list (see "Services") |
@@ -829,3 +830,44 @@ Dependencies are limited to the standard library, `filippo.io/age` and
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Sites with a login form
+
+Some sites have no API token: a person types a user name and a password in a
+form, and the site keeps the login in a session cookie (a PHP session, for
+instance). With scheme `form_login` the secret is the password, the broker
+posts the form itself, keeps the session cookie and adds it to each request
+of a client that holds a grant. The client never sees the password or the
+cookie: whatever it sends under the cookie's name is dropped, and a new
+session id the site sets is kept by the broker and taken off the response.
+Revoking the grant cuts the client off at once.
+
+```json
+{
+  "name": "acme/web/session/user-alice",
+  "secret": "acme-web-password",
+  "hosts": ["app.example.com"],
+  "groups": ["team"],
+  "scheme": "form_login",
+  "username": "alice@example.com",
+  "form_login": {
+    "page_url": "https://app.example.com/login",
+    "login_url": "https://app.example.com/login/submit",
+    "user_field": "user",
+    "password_field": "password",
+    "cookie": "PHPSESSID",
+    "success": "/home",
+    "logged_out": "/login",
+    "max_age": "4h"
+  }
+}
+```
+
+`page_url` (optional) is fetched first, for the session cookie the form
+expects. A login counts only when the post answers with a redirect whose path
+starts with `success`. A redirect to a path starting with `logged_out` on any
+later response means the session is over: the broker forgets the cookie and
+logs in again on the next request, so the client retries once. A session is
+used for at most `max_age` (default 4h). The form fields go as
+`application/x-www-form-urlencoded`; a form with a CSRF token is not
+supported.
