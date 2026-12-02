@@ -170,6 +170,8 @@
         const n = under(g).filter((c) => c.checked).length;
         g.checked = n === under(g).length;
         g.indeterminate = n > 0 && n < under(g).length;
+        // Some checked, some not: the group's box is greyed out.
+        g.closest("label").classList.toggle("partial", g.indeterminate);
       });
       const label = approve.dataset.label;
       const n = checked().length;

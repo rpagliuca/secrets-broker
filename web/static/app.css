@@ -132,11 +132,12 @@ dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
    is where the prefix ends. Groups are translucent, so a nested group is a
    shade darker than its parent; credential cards stay opaque on top. */
 .prefix-group { background: rgba(0, 0, 0, .035); border: 1px solid var(--border); border-radius: 12px; margin: 12px 0; overflow: hidden; }
-.prefix-group > .prefix { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0, 0, 0, .03); }
+.prefix-group > .prefix { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0, 0, 0, .03); }
 .prefix-group > .prefix .path { font-family: ui-monospace, monospace; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
 .prefix-group > .prefix .slash { color: var(--muted); font-weight: 400; }
 .prefix-group > .prefix .known { color: var(--muted); font-weight: 400; }
-.prefix-group > .prefix .count { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.prefix-group > .prefix .prefix-text { flex: 1; min-width: 0; }
+.prefix-group > .prefix .count { display: block; color: var(--muted); font-size: .78rem; }
 .prefix-group > .prefix-body { padding: 0 10px; }
 .prefix-group > .prefix-body > .req-secret, .prefix-group > .prefix-body > .prefix-group { margin: 10px 0; }
 @media (prefers-color-scheme: dark) {
@@ -147,7 +148,8 @@ dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
   .prefix-group > .prefix { padding: 7px 9px; }
   .prefix-group > .prefix-body { padding: 0 6px; }
 }
-.prefix-group > .prefix .group-grant { margin: 0 0 0 auto; font-size: .85rem; }
+.prefix-group > .prefix .group-grant { margin: 0; flex: none; font-size: .85rem; }
 .prefix-group > .prefix .group-grant input { width: 1.1rem; height: 1.1rem; }
 label.quarantine { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; font-size: .92rem; cursor: pointer; }
 label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2px 0 0; flex: none; }
+.prefix-group > .prefix .group-grant.partial { opacity: .5; }

@@ -9,7 +9,7 @@
   {{$many := gt (len .Credentials) 1}}
   {{range .Rows}}{{if .Open}}
   <section class="prefix-group">
-  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span>{{if and $many $.HasPasskey}}<label class="grant group-grant"><input type="checkbox" class="grant-group" checked> {{t "request.grant_all"}}</label>{{end}}</header>
+  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="prefix-text"><span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></span>{{if and $many $.HasPasskey}}<label class="grant group-grant"><input type="checkbox" class="grant-group" checked> {{t "request.grant"}}</label>{{end}}</header>
   <div class="prefix-body">
   {{else if .Close}}
   </div>
