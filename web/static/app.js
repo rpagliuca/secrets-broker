@@ -149,11 +149,27 @@
     const boxes = [...document.querySelectorAll("input.grant")];
     const checked = () => boxes.filter((c) => c.checked).map((c) => c.dataset.credential);
     const why = document.getElementById("why");
+    // Each prefix group has a box too: it checks or unchecks every
+    // credential under the prefix, nested groups included, and shows
+    // whether all, none or some of them are checked.
+    const groups = [...document.querySelectorAll("input.grant-group")];
+    const under = (g) => [...g.closest(".prefix-group").querySelectorAll(".prefix-body input.grant")];
+    groups.forEach((g) =>
+      g.addEventListener("change", () => {
+        under(g).forEach((c) => (c.checked = g.checked));
+        update();
+      }),
+    );
     const update = () => {
       boxes.forEach((c) => {
         const card = c.closest(".req-secret");
         card.classList.toggle("left-out", !c.checked);
         card.querySelectorAll("input.code").forEach((i) => (i.disabled = !c.checked));
+      });
+      groups.forEach((g) => {
+        const n = under(g).filter((c) => c.checked).length;
+        g.checked = n === under(g).length;
+        g.indeterminate = n > 0 && n < under(g).length;
       });
       const label = approve.dataset.label;
       const n = checked().length;
@@ -207,6 +223,9 @@
           body.only = checked();
           // The refusal text is for those left out.
           if (why && why.value.trim()) body.why = why.value.trim();
+          // Unchecked "keep in cooldown": those left out may be asked again.
+          const quarantine = document.getElementById("quarantine");
+          if (quarantine && !quarantine.checked) body.no_cooldown = true;
         }
         const begin = await call("/approve/begin", body);
         const signature = await sign(begin.options);

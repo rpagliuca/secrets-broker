@@ -9,7 +9,7 @@
   {{$many := gt (len .Credentials) 1}}
   {{range .Rows}}{{if .Open}}
   <section class="prefix-group">
-  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></header>
+  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span>{{if and $many $.HasPasskey}}<label class="grant group-grant"><input type="checkbox" class="grant-group" checked> {{t "request.grant_all"}}</label>{{end}}</header>
   <div class="prefix-body">
   {{else if .Close}}
   </div>
@@ -55,6 +55,7 @@
     {{else}}<p class="muted">{{t "request.need_passkey_1"}} <a href="/passkey">{{t "request.need_passkey_2"}}</a>.</p>{{end}}
     <label class="label" for="why">{{t "request.why_label"}}</label>
     <textarea id="why" name="why" form="deny" class="why" maxlength="300" rows="2" placeholder="{{t "request.why_placeholder"}}"></textarea>
+    <label class="quarantine"><input type="hidden" name="quarantine" value="0" form="deny"><input type="checkbox" id="quarantine" name="quarantine" value="1" form="deny" checked> {{t "request.quarantine"}}</label>
     <div class="actions">
       {{if $.HasPasskey}}<button type="button" id="approve" class="approve" data-request="{{.ID}}" disabled>{{t "approve.choose_duration"}}</button>{{end}}
       <form id="deny" method="post" action="/deny"><input type="hidden" name="id" value="{{.ID}}"><button class="deny">{{t "request.deny"}}</button></form>

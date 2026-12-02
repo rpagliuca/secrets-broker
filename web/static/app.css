@@ -147,3 +147,7 @@ dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
   .prefix-group > .prefix { padding: 7px 9px; }
   .prefix-group > .prefix-body { padding: 0 6px; }
 }
+.prefix-group > .prefix .group-grant { margin: 0 0 0 auto; font-size: .85rem; }
+.prefix-group > .prefix .group-grant input { width: 1.1rem; height: 1.1rem; }
+label.quarantine { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; font-size: .92rem; cursor: pointer; }
+label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2px 0 0; flex: none; }
