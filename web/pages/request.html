@@ -15,8 +15,8 @@
   </div>
   </section>
   {{else}}{{$from := .From}}{{with .Cred}}
-  <section class="req-secret {{.Badge.Risk}}">
-    <p class="risk-line"><span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span>{{if and $many $.HasPasskey}}
+  <section class="req-secret {{.Badge.Risk}} {{.Badge.Access}}">
+    <p class="risk-line"><span class="badges"><span class="access {{.Badge.Access}}">{{if eq .Badge.Access "read"}}👁{{else}}✎{{end}} {{.Badge.AccessLabel}}</span> <span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span></span>{{if and $many $.HasPasskey}}
       <label class="grant"><input type="checkbox" class="grant" data-credential="{{.Badge.Name}}" checked> {{t "request.grant"}}</label>{{end}}</p>
     <p class="secret-name" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}</p>
     <div class="block why-block">

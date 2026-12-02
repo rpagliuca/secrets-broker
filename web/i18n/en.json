@@ -124,6 +124,8 @@
  "revoke.done": "Revoked %d grants. Whoever needs them asks again.",
  "revoke.failed": "Not revoked: %s",
  "revoke.none": "This client has no grant in force.",
+ "access.read": "read",
+ "access.write": "write",
  "risk.badge": "%s risk",
  "risk.high": "high",
  "risk.line": "Risk %s: %s",

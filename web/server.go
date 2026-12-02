@@ -123,10 +123,13 @@ func (s *Server) Routes() http.Handler {
 // where the one-time code of a credential that needs one is: "yk1 ·
 // Issuer (account)", the key and the account as the authenticator app
 // shows it. MFAEnforced says the provider itself refuses the key without
-// the code, so that a leaked key is worth nothing.
+// the code, so that a leaked key is worth nothing. Access says whether the
+// credential only reads ("read") or can change something ("write"); one
+// without it shows as write.
 type Risk struct {
 	Risk        string `json:"risk"`
 	Why         string `json:"why"`
+	Access      string `json:"access,omitempty"`
 	MFA         string `json:"mfa,omitempty"`
 	MFAEnforced bool   `json:"mfa_enforced_by_provider,omitempty"`
 }
@@ -146,6 +149,9 @@ func LoadRisks(path string) (map[string]Risk, error) {
 	for name, r := range risks {
 		if _, ok := riskOrder[r.Risk]; !ok {
 			return nil, fmt.Errorf("%s: %s has risk %q; use high, medium or low", path, name, r.Risk)
+		}
+		if r.Access != "" && r.Access != "read" && r.Access != "write" {
+			return nil, fmt.Errorf("%s: %s has access %q; use read or write", path, name, r.Access)
 		}
 	}
 	return risks, nil
@@ -184,7 +190,11 @@ func (s *Server) badge(name string) badgeView {
 	if !ok {
 		r = Risk{Risk: "high", Why: s.tr.T("risk.unclassified")}
 	}
-	b := badgeView{Name: name, Risk: r.Risk, Label: s.tr.T("risk." + r.Risk), Why: r.Why, MFA: r.MFA}
+	b := badgeView{Name: name, Risk: r.Risk, Label: s.tr.T("risk." + r.Risk), Why: r.Why, MFA: r.MFA, Access: r.Access}
+	if b.Access != "read" {
+		b.Access = "write"
+	}
+	b.AccessLabel = s.tr.T("access." + b.Access)
 	if key, account, ok := strings.Cut(r.MFA, " · "); ok {
 		b.MFAKey, b.MFAAccount = key, account
 	} else {
@@ -232,6 +242,8 @@ type view struct {
 
 type badgeView struct {
 	Name, Risk, Label, Why, MFA string
+	// Access is "read" or "write", and AccessLabel its word on the page.
+	Access, AccessLabel string
 	// MFAKey and MFAAccount split MFA: the key ("yk1") and the account to
 	// look up in the authenticator app. MFACommand copies its code.
 	MFAKey, MFAAccount, MFACommand string

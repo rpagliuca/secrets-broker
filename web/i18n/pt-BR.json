@@ -124,6 +124,8 @@
  "revoke.done": "Revoguei %d permissões. Quem precisar pede de novo.",
  "revoke.failed": "Não revoguei: %s",
  "revoke.none": "Essa sessão não tem permissão aberta.",
+ "access.read": "leitura",
+ "access.write": "escrita",
  "risk.badge": "risco %s",
  "risk.high": "alto",
  "risk.line": "Risco %s: %s",
