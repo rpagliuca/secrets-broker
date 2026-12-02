@@ -14,11 +14,11 @@
   {{else if .Close}}
   </div>
   </section>
-  {{else}}{{with .Cred}}
+  {{else}}{{$from := .From}}{{with .Cred}}
   <section class="req-secret {{.Badge.Risk}}">
     <p class="risk-line"><span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span>{{if and $many $.HasPasskey}}
       <label class="grant"><input type="checkbox" class="grant" data-credential="{{.Badge.Name}}" checked> {{t "request.grant"}}</label>{{end}}</p>
-    <p class="secret-name" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part">{{$part}}</span>{{end}}</p>
+    <p class="secret-name" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}</p>
     <div class="block why-block">
       <span class="label">{{t "request.reason"}}</span>
       {{if .Reason}}<p>{{.Reason}}</p>{{else}}<p class="muted">{{t "request.no_reason"}}</p>{{end}}
