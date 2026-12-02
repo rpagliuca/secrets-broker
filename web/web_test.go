@@ -696,6 +696,10 @@ func TestRequestGroupsSharedPrefixes(t *testing.T) {
 			t.Fatalf("%s without its full name", n)
 		}
 	}
+	// Inside the group, the group's prefix is muted in each name.
+	if !strings.Contains(page, `<span class="part known">rpagliuca</span><span class="slash"> / </span><span class="part">claude-config</span>`) {
+		t.Fatal("the group's prefix is not muted in the name")
+	}
 	if strings.Index(page, "claude-config") > strings.Index(page, "secrets-broker/escrita\"") {
 		t.Fatal("credentials are not sorted inside the group")
 	}

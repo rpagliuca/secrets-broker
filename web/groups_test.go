@@ -58,3 +58,17 @@ func TestGroupRows(t *testing.T) {
 		t.Fatalf("a name that is a prefix of another: %q", got)
 	}
 }
+
+func TestCredentialKnowsItsGroupPrefix(t *testing.T) {
+	rows := groupRows([]credentialView{cv("y/b/a/x"), cv("y/b/r/i/c"), cv("y/b/r/i/l"), cv("z")})
+	from := map[string]int{}
+	for _, r := range rows {
+		if r.Cred != nil {
+			from[r.Cred.Badge.Name] = r.From
+		}
+	}
+	want := map[string]int{"y/b/a/x": 2, "y/b/r/i/c": 4, "y/b/r/i/l": 4, "z": 0}
+	if fmt.Sprint(from) != fmt.Sprint(want) {
+		t.Fatalf("From = %v, want %v", from, want)
+	}
+}

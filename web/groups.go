@@ -15,8 +15,9 @@ type groupRow struct {
 	// credentials the group holds.
 	Prefix []string
 	N      int
-	// From is how many parts of Prefix the enclosing group already shows;
-	// the page writes those muted and the new parts in full.
+	// From is how many parts the enclosing group already shows (of Prefix,
+	// or of the credential's name); the page writes those muted and the new
+	// parts in full, so siblings read as of the same group.
 	From int
 	Cred *credentialView
 }
@@ -55,7 +56,7 @@ func buildGroups(creds []credentialView, items []int, depth int) []groupRow {
 		}
 		part := items[start:end]
 		if len(part) == 1 {
-			rows = append(rows, groupRow{Cred: &creds[part[0]]})
+			rows = append(rows, groupRow{Cred: &creds[part[0]], From: depth})
 			start = end
 			continue
 		}
