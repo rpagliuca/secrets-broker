@@ -45,9 +45,16 @@ func (noNames) State(string) string { return "" }
 // Server is the screens and actions of the panel. It is always behind the
 // login.
 type Server struct {
-	broker   Broker
-	passkeys *Passkeys
-	names    SessionNames
+	broker Broker
+	// refusalGrace is how long a refusal without cooldown stays in force
+	// before the panel ends it: the client learns of a refusal, and reads
+	// the approver's text, only when it asks again (secrets-broker wait
+	// asks every 5 s), and ending the cooldown at once erased both. later
+	// runs f after d (time.AfterFunc); nil runs it at once, for the tests.
+	refusalGrace time.Duration
+	later        func(d time.Duration, f func())
+	passkeys     *Passkeys
+	names        SessionNames
 	// risks classify the credentials; one not listed shows as high.
 	risks map[string]Risk
 	// rotation, brokerConfig and vaultPublicKey serve the vault page.
@@ -892,7 +899,8 @@ func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
 	log.Printf("web: %s denied request %s", emailOf(r), id)
 	notice := s.tr.T("deny.done") + noticeContext(p, p.Credentials) + "."
 	if !keepCooldown(r) {
-		notice += s.endCooldown(r, p)
+		s.endCooldown(r, p)
+		notice += s.tr.T("deny.no_cooldown", s.graceText())
 	}
 	back(w, r, "/", notice)
 }
@@ -906,18 +914,29 @@ func keepCooldown(r *http.Request) bool {
 	return !ok || slices.Contains(v, "1")
 }
 
-// endCooldown ends the cooldowns of the client of a request just refused,
-// when the approver chose no quarantine. The broker ends them by client, so
-// an earlier cooldown of the same session ends too. It returns the text for
-// the notice.
-func (s *Server) endCooldown(r *http.Request, p broker.Request) string {
-	n, err := s.broker.Unblock(p.Principal.ID)
-	if err != nil {
-		return " " + s.tr.T("unblock.failed", err.Error())
+// endCooldown ends, after refusalGrace, the cooldowns of the client of a
+// request just refused, when the approver chose no quarantine: by then the
+// client has read the refusal and the approver's text. The broker ends
+// cooldowns by client, so an earlier cooldown of the same session ends too.
+func (s *Server) endCooldown(r *http.Request, p broker.Request) {
+	who, by := p.Principal.ID, emailOf(r)
+	log.Printf("web: %s refused %s without cooldown; it ends in %s", by, p.ID, s.refusalGrace)
+	unblock := func() {
+		if n, err := s.broker.Unblock(who); err != nil {
+			log.Printf("web: ending the cooldown of %s: %v", who, err)
+		} else {
+			log.Printf("web: cooldown of %s ended (%d), refused by %s without cooldown", who, n, by)
+		}
 	}
-	log.Printf("web: %s refused %s without cooldown (%d ended)", emailOf(r), p.ID, n)
-	return s.tr.T("deny.no_cooldown")
+	if s.later == nil {
+		unblock()
+		return
+	}
+	s.later(s.refusalGrace, unblock)
 }
+
+// graceText is refusalGrace for the notice.
+func (s *Server) graceText() string { return Short(s.refusalGrace) }
 
 func (s *Server) request(id string) (broker.Request, bool) {
 	requests, err := s.broker.Pending()
@@ -1019,12 +1038,8 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(p, granted) + "."
 	if a.NoCooldown {
-		if _, err := s.broker.Unblock(p.Principal.ID); err != nil {
-			notice += " " + s.tr.T("unblock.failed", err.Error())
-		} else {
-			log.Printf("web: %s left part of %s out without cooldown", emailOf(r), a.Request)
-			notice += s.tr.T("approve.no_cooldown")
-		}
+		s.endCooldown(r, p)
+		notice += s.tr.T("approve.no_cooldown", s.graceText())
 	}
 	reply(w, map[string]string{"notice": notice})
 }
