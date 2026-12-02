@@ -166,7 +166,7 @@ func newEnv(t *testing.T, lang string) *env {
 		risks: map[string]Risk{
 			"github":     {Risk: "medium", Why: "writes to the repositories"},
 			"ssh:github": {Risk: "medium", Why: "push to the repositories"},
-			"git-org":    {Risk: "low", Why: "read"},
+			"git-org":    {Risk: "low", Why: "read", Access: "read"},
 			"aws:root":   {Risk: "high", Why: "root key", MFA: "yk1 · Issuer (root)"},
 		},
 		durations:  []time.Duration{5 * time.Minute, time.Hour, 4 * time.Hour},
@@ -812,5 +812,32 @@ func TestRefusalWithoutCooldownIsReleased(t *testing.T) {
 	}
 	if got := strings.Join(e.fake.released, ","); got != "S-1 ssh:git" {
 		t.Fatalf("partial: released %q", got)
+	}
+}
+
+// Each card says whether the credential reads or writes, apart from the
+// risk: one marked read shows "leitura", and one without the field shows
+// "escrita", the careful side.
+func TestRequestShowsReadOrWrite(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.fake.requests[0].Credentials = []string{"git-org", "github"}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	for _, want := range []string{
+		`<section class="req-secret low read">`,
+		`<span class="access read">👁 leitura</span>`,
+		`<section class="req-secret medium write">`,
+		`<span class="access write">✎ escrita</span>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("no %s:\n%s", want, page)
+		}
+	}
+}
+
+func TestRisksAccessIsReadOrWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "risks.json")
+	os.WriteFile(path, []byte(`{"a": {"risk": "low", "why": "x", "access": "leitura"}}`), 0o644)
+	if _, err := LoadRisks(path); err == nil || !strings.Contains(err.Error(), "use read or write") {
+		t.Fatalf("an unknown access was accepted: %v", err)
 	}
 }
