@@ -48,6 +48,8 @@ func ListenControl(path string) (net.Listener, error) {
 //	deny ID                    refuse a request
 //	grants                     grants in force
 //	revoke PRINCIPAL|all       end grants before they expire
+//	release PRINCIPAL NAME...  end the cooldown of credentials just refused,
+//	                           telling the refusal to the client once
 type Control struct {
 	Unsealer Unsealer // nil when the store does not seal
 	Sealed   func() bool
@@ -195,6 +197,8 @@ func (c *Control) run(args []string, rest io.Reader) (string, error) {
 		return out, nil
 	case cmd == "unblock" && len(args) == 1:
 		return fmt.Sprintf("ok: %d cooldowns ended", c.Grants.Unblock(args[0], "control socket")), nil
+	case cmd == "release" && len(args) >= 2:
+		return fmt.Sprintf("ok: %d refusals released", c.Grants.ReleaseRefusal(args[0], args[1:], "control socket")), nil
 	case cmd == "revoke" && len(args) == 1:
 		return fmt.Sprintf("ok: %d grants revoked", c.Grants.Revoke(args[0], "control socket")), nil
 	}

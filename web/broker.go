@@ -35,6 +35,10 @@ type Broker interface {
 	// or of all with "all". Unblocking grants nothing: it lets ask again.
 	Blocked() ([]broker.Block, error)
 	Unblock(who string) (int, error)
+	// ReleaseRefusal ends the cooldown of credentials of a client just
+	// refused, keeping the refusal to tell it once. A broker without the
+	// command answers ErrNoRelease.
+	ReleaseRefusal(who string, credentials []string) (int, error)
 	// Unseal hands the vault key to the broker; Seal seals it.
 	Unseal(key []byte) (string, error)
 	Seal() (string, error)
@@ -178,6 +182,19 @@ func (c *SocketBroker) Revoke(who string) (int, error) { return c.count(revokedA
 
 func (c *SocketBroker) Unblock(who string) (int, error) {
 	return c.count(unblockedAnswer, "unblock", who)
+}
+
+// ErrNoRelease: the broker runs a version without "release".
+var ErrNoRelease = errors.New("the broker cannot release a refusal")
+
+var releasedAnswer = regexp.MustCompile(`^ok: (\d+) refusals released`)
+
+func (c *SocketBroker) ReleaseRefusal(who string, credentials []string) (int, error) {
+	n, err := c.count(releasedAnswer, append([]string{"release", who}, credentials...)...)
+	if err != nil && strings.Contains(err.Error(), "unknown command") {
+		return 0, ErrNoRelease
+	}
+	return n, err
 }
 
 func (c *SocketBroker) Seal() (string, error) { return broker.ControlRequest(c.Socket, "seal", nil) }

@@ -232,11 +232,14 @@ type grantEntry struct {
 	until        time.Time // the grant, when in the future
 	blockedUntil time.Time // no new request before this
 	refusal      string    // what the approver said when refusing
-	pending      string    // id of the waiting request
-	name         string    // of the principal, in the request that was granted
-	reason       string    // of the client, in the request that was granted
-	lastUse      time.Time // last use authorized under the grant in force
-	query        *Query    // the SQL granted, for a database: one run
+	// unread: a refusal without cooldown, told once to the client (with
+	// refusal) the next time it asks or uses the credential, until then.
+	unread  time.Time
+	pending string    // id of the waiting request
+	name    string    // of the principal, in the request that was granted
+	reason  string    // of the client, in the request that was granted
+	lastUse time.Time // last use authorized under the grant in force
+	query   *Query    // the SQL granted, for a database: one run
 }
 
 type pendingRequest struct {
@@ -293,6 +296,11 @@ func (g *Grants) Authorize(p Principal, credential string, hosts []string) error
 		return &ApprovalError{RequestID: e.pending}
 	case now.Before(e.blockedUntil):
 		return &ApprovalError{Until: e.blockedUntil, Refusal: e.refusal}
+	case now.Before(e.unread):
+		// Told once: the next use asks again.
+		refusal := e.refusal
+		e.unread, e.refusal = time.Time{}, ""
+		return &ApprovalError{Until: now, Refusal: refusal}
 	case len(g.pending) >= maxPending:
 		return &ApprovalError{}
 	}
@@ -365,13 +373,20 @@ func (g *Grants) RequestQueries(p Principal, credentials, hosts []string, sugges
 	}
 	var ask, said []string
 	var blocked time.Time
+	var told []*grantEntry
 	for _, c := range credentials {
 		e := g.entries[grantKey{p.ID, c}]
 		switch {
 		case slices.Contains(ask, c) || e != nil && (now.Before(e.until) || e.pending != ""):
-		case e != nil && now.Before(e.blockedUntil):
-			if e.blockedUntil.After(blocked) {
-				blocked = e.blockedUntil
+		case e != nil && (now.Before(e.blockedUntil) || now.Before(e.unread)):
+			until := e.blockedUntil
+			if now.Before(e.unread) {
+				// A refusal without cooldown: told now, asked again next time.
+				until = now
+				told = append(told, e)
+			}
+			if until.After(blocked) || blocked.IsZero() {
+				blocked = until
 			}
 			if e.refusal != "" && !slices.Contains(said, e.refusal) {
 				said = append(said, e.refusal)
@@ -382,6 +397,9 @@ func (g *Grants) RequestQueries(p Principal, credentials, hosts []string, sugges
 	}
 	switch {
 	case len(ask) == 0 && !blocked.IsZero():
+		for _, e := range told {
+			e.unread, e.refusal = time.Time{}, ""
+		}
 		return "", &ApprovalError{Until: blocked, Refusal: strings.Join(said, " / ")}
 	case len(ask) == 0:
 		return "", nil
@@ -647,6 +665,31 @@ func (g *Grants) Unblock(principal, by string) int {
 	return n
 }
 
+// ReleaseRefusal ends the cooldown of credentials of a client just refused,
+// keeping the refusal to tell it once: the next time the client asks for
+// them, or uses them, it reads that it was refused and what the approver
+// said, and the time after that it may ask again. The approver chose to
+// refuse without cooldown. It returns how many cooldowns were ended.
+func (g *Grants) ReleaseRefusal(principal string, credentials []string, by string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	n := 0
+	for _, c := range credentials {
+		e := g.entries[grantKey{principal, c}]
+		if e == nil || !now.Before(e.blockedUntil) {
+			continue
+		}
+		e.blockedUntil, e.unread = time.Time{}, now.Add(unreadFor)
+		n++
+		g.audit.Record(Event{Time: now.UTC(), Decision: "unblocked", Reason: "by " + by + "; the refusal is told to the client once", Principal: principal, Credential: c})
+	}
+	return n
+}
+
+// unreadFor is how long a refusal without cooldown waits to be told.
+const unreadFor = 24 * time.Hour
+
 // Pending lists the waiting requests, oldest first.
 func (g *Grants) Pending() []Request {
 	g.mu.Lock()
@@ -691,7 +734,7 @@ func (g *Grants) expire(now time.Time) {
 		}
 	}
 	for key, e := range g.entries {
-		if e.pending == "" && !now.Before(e.until) && !now.Before(e.blockedUntil) {
+		if e.pending == "" && !now.Before(e.until) && !now.Before(e.blockedUntil) && !now.Before(e.unread) {
 			delete(g.entries, key)
 		}
 	}
