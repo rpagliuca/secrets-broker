@@ -506,3 +506,45 @@ func TestGrantTellsTheLastUse(t *testing.T) {
 		t.Fatalf("after a use: %+v", got)
 	}
 }
+
+// A refusal without cooldown is told once, with the approver's text, to the
+// client that asks again; the time after that it may ask at once. Other
+// cooldowns of the same client stay.
+func TestReleasedRefusalIsToldOnce(t *testing.T) {
+	g, c, _, audit := newTestGrants()
+	a := Principal{ID: "agent-a"}
+	old, _ := g.Request(a, []string{"other"}, nil, 0, nil)
+	if err := g.DecideWhy(old, 0, "test", nil, nil, "no"); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := g.Request(a, []string{"one", "two"}, nil, 0, nil)
+	if err := g.DecideWhy(id, 0, "test", nil, nil, "ask for one only"); err != nil {
+		t.Fatal(err)
+	}
+	if n := g.ReleaseRefusal("agent-a", []string{"one", "two", "never-asked"}, "web"); n != 2 {
+		t.Fatalf("released %d, want 2", n)
+	}
+	if !audit.has("unblocked", "by web; the refusal is told to the client once") {
+		t.Error("the release was not audited")
+	}
+	if b := g.Blocked(); len(b) != 1 || b[0].Credential != "other" {
+		t.Fatalf("blocked = %+v, want only the earlier cooldown", b)
+	}
+	c.advance(time.Minute)
+	_, err := g.Request(a, []string{"one", "two"}, nil, 0, nil)
+	var ae *ApprovalError
+	if !errors.As(err, &ae) || ae.Refusal != "ask for one only" || ae.Until.IsZero() || ae.Until.After(c.now()) {
+		t.Fatalf("asking again right after: %#v", err)
+	}
+	if id, err := g.Request(a, []string{"one"}, nil, 0, nil); err != nil || id == "" {
+		t.Fatalf("asking once more: %q %v, want a new request", id, err)
+	}
+	// Using the credential instead of asking tells it too, once.
+	id2, _ := g.Request(a, []string{"three"}, nil, 0, nil)
+	g.DecideWhy(id2, 0, "test", nil, nil, "not this one")
+	g.ReleaseRefusal("agent-a", []string{"three"}, "web")
+	if err := g.Authorize(a, "three", nil); !errors.As(err, &ae) || ae.Refusal != "not this one" {
+		t.Fatalf("using it: %v", err)
+	}
+	requestID(t, g.Authorize(a, "three", nil))
+}

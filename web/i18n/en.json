@@ -104,6 +104,8 @@
  "request.quarantine": "Keep refused requests in a 10-minute cooldown",
  "deny.no_cooldown": " No cooldown: the session reads the refusal and your reason, and may ask again in %s.",
  "approve.no_cooldown": " What was left out leaves the cooldown in %s, once the session has read the refusal.",
+ "deny.no_cooldown_told": " No cooldown: the session reads the refusal and your reason, then may ask again.",
+ "approve.no_cooldown_told": " What was left out got no cooldown: the session reads the refusal, then may ask again.",
  "request.deny": "Deny",
  "request.duration": "Duration",
  "request.duration_asked": "Duration · the client asked for %s",

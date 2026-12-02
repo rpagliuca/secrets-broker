@@ -104,6 +104,8 @@
  "request.quarantine": "Manter solicitações negadas em quarentena de 10 minutos",
  "deny.no_cooldown": " Sem quarentena: a sessão lê a recusa e o seu motivo e pode pedir de novo em %s.",
  "approve.no_cooldown": " O que ficou de fora sai da quarentena em %s, depois que a sessão ler a recusa.",
+ "deny.no_cooldown_told": " Sem quarentena: a sessão lê a recusa e o seu motivo e depois pode pedir de novo.",
+ "approve.no_cooldown_told": " O que ficou de fora não entrou em quarentena: a sessão lê a recusa e depois pode pedir de novo.",
  "request.deny": "Negar",
  "request.duration": "Prazo",
  "request.duration_asked": "Prazo · o agente pediu %s",

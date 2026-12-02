@@ -9,6 +9,7 @@ package web
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -46,11 +47,12 @@ func (noNames) State(string) string { return "" }
 // login.
 type Server struct {
 	broker Broker
-	// refusalGrace is how long a refusal without cooldown stays in force
-	// before the panel ends it: the client learns of a refusal, and reads
-	// the approver's text, only when it asks again (secrets-broker wait
-	// asks every 5 s), and ending the cooldown at once erased both. later
-	// runs f after d (time.AfterFunc); nil runs it at once, for the tests.
+	// refusalGrace is, with a broker without "release", how long a refusal
+	// without cooldown stays in force before the panel ends it: the client
+	// learns of a refusal, and reads the approver's text, only when it asks
+	// again (secrets-broker wait asks every 5 s), and ending the cooldown at
+	// once erased both. later runs f after d (time.AfterFunc); nil runs it
+	// at once, for the tests.
 	refusalGrace time.Duration
 	later        func(d time.Duration, f func())
 	passkeys     *Passkeys
@@ -899,8 +901,7 @@ func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
 	log.Printf("web: %s denied request %s", emailOf(r), id)
 	notice := s.tr.T("deny.done") + noticeContext(p, p.Credentials) + "."
 	if !keepCooldown(r) {
-		s.endCooldown(r, p)
-		notice += s.tr.T("deny.no_cooldown", s.graceText())
+		notice += s.endCooldown(r, p, p.Credentials, "deny.no_cooldown_told", "deny.no_cooldown")
 	}
 	back(w, r, "/", notice)
 }
@@ -914,13 +915,24 @@ func keepCooldown(r *http.Request) bool {
 	return !ok || slices.Contains(v, "1")
 }
 
-// endCooldown ends, after refusalGrace, the cooldowns of the client of a
-// request just refused, when the approver chose no quarantine: by then the
-// client has read the refusal and the approver's text. The broker ends
-// cooldowns by client, so an earlier cooldown of the same session ends too.
-func (s *Server) endCooldown(r *http.Request, p broker.Request) {
+// endCooldown ends the cooldown of the credentials just refused, when the
+// approver chose no quarantine, and returns the text for the notice. The
+// broker keeps the refusal to tell it once to the client, with the
+// approver's text. A broker without that ("release") gets the old way: the
+// panel ends the client's cooldowns after refusalGrace, once the client has
+// read the refusal; those end by client, so an earlier cooldown of the same
+// session ends too.
+func (s *Server) endCooldown(r *http.Request, p broker.Request, refused []string, told, grace string) string {
 	who, by := p.Principal.ID, emailOf(r)
-	log.Printf("web: %s refused %s without cooldown; it ends in %s", by, p.ID, s.refusalGrace)
+	n, err := s.broker.ReleaseRefusal(who, refused)
+	if err == nil {
+		log.Printf("web: %s refused %s without cooldown (%d released)", by, p.ID, n)
+		return s.tr.T(told)
+	}
+	if !errors.Is(err, ErrNoRelease) {
+		return " " + s.tr.T("unblock.failed", err.Error())
+	}
+	log.Printf("web: %s refused %s without cooldown; the broker cannot release, it ends in %s", by, p.ID, s.refusalGrace)
 	unblock := func() {
 		if n, err := s.broker.Unblock(who); err != nil {
 			log.Printf("web: ending the cooldown of %s: %v", who, err)
@@ -930,9 +942,10 @@ func (s *Server) endCooldown(r *http.Request, p broker.Request) {
 	}
 	if s.later == nil {
 		unblock()
-		return
+	} else {
+		s.later(s.refusalGrace, unblock)
 	}
-	s.later(s.refusalGrace, unblock)
+	return s.tr.T(grace, s.graceText())
 }
 
 // graceText is refusalGrace for the notice.
@@ -1038,8 +1051,13 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(p, granted) + "."
 	if a.NoCooldown {
-		s.endCooldown(r, p)
-		notice += s.tr.T("approve.no_cooldown", s.graceText())
+		var refused []string
+		for _, c := range p.Credentials {
+			if !slices.Contains(a.Only, c) {
+				refused = append(refused, c)
+			}
+		}
+		notice += s.endCooldown(r, p, refused, "approve.no_cooldown_told", "approve.no_cooldown")
 	}
 	reply(w, map[string]string{"notice": notice})
 }

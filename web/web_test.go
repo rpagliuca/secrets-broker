@@ -40,6 +40,8 @@ type fake struct {
 	revoked   []string
 	blocked   []broker.Block
 	unblocked []string
+	released  []string
+	noRelease bool // a broker without "release"
 	unsealed  [][]byte
 	sealed    bool
 	sealCalls int
@@ -96,6 +98,15 @@ func (f *fake) Unblock(who string) (int, error) {
 	defer f.mu.Unlock()
 	f.unblocked = append(f.unblocked, who)
 	return 1, nil
+}
+func (f *fake) ReleaseRefusal(who string, credentials []string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.noRelease {
+		return 0, ErrNoRelease
+	}
+	f.released = append(f.released, who+" "+strings.Join(credentials, "+"))
+	return len(credentials), nil
 }
 func (f *fake) Unseal(key []byte) (string, error) {
 	f.mu.Lock()
@@ -705,8 +716,10 @@ func TestRequestGroupsSharedPrefixes(t *testing.T) {
 	}
 }
 
+// With a broker without "release", the panel ends the cooldown itself.
 func TestRefusingWithoutCooldown(t *testing.T) {
 	e := newEnv(t, "pt-BR")
+	e.fake.noRelease = true
 	// The box checked, or a page without it: the cooldown stays.
 	for _, v := range []url.Values{{"id": {"abc123"}, "quarantine": {"0", "1"}}, {"id": {"abc123"}}} {
 		body, kind := form(v)
@@ -761,6 +774,7 @@ func TestGroupBoxesWithPasskey(t *testing.T) {
 // with the approver's text, the next time it asks.
 func TestRefusalWithoutCooldownWaitsForTheClient(t *testing.T) {
 	e := newEnv(t, "pt-BR")
+	e.fake.noRelease = true
 	var waited time.Duration
 	var pending func()
 	e.server.refusalGrace = 30 * time.Second
@@ -773,5 +787,30 @@ func TestRefusalWithoutCooldownWaitsForTheClient(t *testing.T) {
 	pending()
 	if got := strings.Join(e.fake.unblocked, ","); got != "S-1" {
 		t.Fatalf("unblocked = %q", got)
+	}
+}
+
+// The broker keeps a refusal without cooldown to tell it once: the panel
+// releases the credentials refused, and only those.
+func TestRefusalWithoutCooldownIsReleased(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.server.later = func(time.Duration, func()) { t.Fatal("the old way with a broker that releases") }
+	body, kind := form(url.Values{"id": {"abc123"}, "quarantine": {"0"}, "why": {"peça só o escopo"}})
+	rec := e.do("POST", "/deny", body, kind)
+	if got := strings.Join(e.fake.released, ","); got != "S-1 git-org+ssh:git" || len(e.fake.unblocked) != 0 {
+		t.Fatalf("released %q, unblocked %v", got, e.fake.unblocked)
+	}
+	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "lê a recusa e o seu motivo e depois") {
+		t.Errorf("notice: %q", loc)
+	}
+	d := newDevice(true)
+	e.registered(d)
+	e.fake.released = nil
+	token, sig := e.signApproval(d, `{"request":"abc123","seconds":3600,"only":["git-org"],"no_cooldown":true}`)
+	if rec := e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig); rec.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", rec.Code, rec.Body)
+	}
+	if got := strings.Join(e.fake.released, ","); got != "S-1 ssh:git" {
+		t.Fatalf("partial: released %q", got)
 	}
 }
