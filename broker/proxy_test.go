@@ -75,6 +75,7 @@ func newOrigin(t *testing.T, handler http.HandlerFunc) *origin {
 		o.mu.Lock()
 		o.seen = append(o.seen, seenRequest{r.Method, r.Host, r.RequestURI, r.Header.Get("Authorization"), string(body)})
 		o.mu.Unlock()
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
 		if handler != nil {
 			handler(w, r)
 		}
