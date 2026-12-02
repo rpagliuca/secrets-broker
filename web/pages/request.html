@@ -8,10 +8,12 @@
 
   {{$many := gt (len .Credentials) 1}}
   {{range .Rows}}{{if .Open}}
-  <div class="prefix-group">
-  <p class="prefix" title="{{prefixText .Prefix}}">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part">{{$part}}</span>{{end}}<span class="slash"> /</span> <span class="muted">· {{t "request.n_in_group" .N}}</span></p>
+  <section class="prefix-group">
+  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></header>
+  <div class="prefix-body">
   {{else if .Close}}
   </div>
+  </section>
   {{else}}{{with .Cred}}
   <section class="req-secret {{.Badge.Risk}}">
     <p class="risk-line"><span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span>{{if and $many $.HasPasskey}}

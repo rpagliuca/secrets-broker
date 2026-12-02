@@ -684,6 +684,12 @@ func TestRequestGroupsSharedPrefixes(t *testing.T) {
 	if strings.Count(page, `class="prefix-group"`) != 1 || !strings.Contains(page, `title="pessoal/github/rpagliuca/"`) {
 		t.Fatalf("no group for the shared prefix:\n%s", page)
 	}
+	// The group is a box that closes after its last credential, before the
+	// credential outside it.
+	loc := regexp.MustCompile(`</section>\s*</div>\s*</section>`).FindStringIndex(page)
+	if loc == nil || loc[0] > strings.Index(page, `title="yes/bitbucket/repo/db-masterdata/leitura"`) {
+		t.Fatalf("the group box does not close before the credential outside it:\n%s", page)
+	}
 	// Every credential keeps its full name, inside the group or not.
 	for _, n := range e.fake.requests[0].Credentials {
 		if !strings.Contains(page, `class="secret-name" title="`+n+`"`) {
