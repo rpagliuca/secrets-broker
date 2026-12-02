@@ -672,3 +672,25 @@ require("vm").runInThisContext(fs.readFileSync("static/vault.js", "utf8"));
 		t.Errorf("the server did not open what the browser encrypted: %v", err)
 	}
 }
+
+func TestRequestGroupsSharedPrefixes(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.fake.requests[0].Credentials = []string{
+		"pessoal/github/rpagliuca/secrets-broker/escrita",
+		"pessoal/github/rpagliuca/claude-config/escrita",
+		"yes/bitbucket/repo/db-masterdata/leitura",
+	}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	if strings.Count(page, `class="prefix-group"`) != 1 || !strings.Contains(page, `title="pessoal/github/rpagliuca/"`) {
+		t.Fatalf("no group for the shared prefix:\n%s", page)
+	}
+	// Every credential keeps its full name, inside the group or not.
+	for _, n := range e.fake.requests[0].Credentials {
+		if !strings.Contains(page, `class="secret-name" title="`+n+`"`) {
+			t.Fatalf("%s without its full name", n)
+		}
+	}
+	if strings.Index(page, "claude-config") > strings.Index(page, "secrets-broker/escrita\"") {
+		t.Fatal("credentials are not sorted inside the group")
+	}
+}

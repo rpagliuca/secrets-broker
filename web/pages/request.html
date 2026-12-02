@@ -7,7 +7,12 @@
   </header>
 
   {{$many := gt (len .Credentials) 1}}
-  {{range .Credentials}}
+  {{range .Rows}}{{if .Open}}
+  <div class="prefix-group">
+  <p class="prefix" title="{{prefixText .Prefix}}">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part">{{$part}}</span>{{end}}<span class="slash"> /</span> <span class="muted">· {{t "request.n_in_group" .N}}</span></p>
+  {{else if .Close}}
+  </div>
+  {{else}}{{with .Cred}}
   <section class="req-secret {{.Badge.Risk}}">
     <p class="risk-line"><span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span>{{if and $many $.HasPasskey}}
       <label class="grant"><input type="checkbox" class="grant" data-credential="{{.Badge.Name}}" checked> {{t "request.grant"}}</label>{{end}}</p>
@@ -36,7 +41,7 @@
     </div>
     {{end}}
   </section>
-  {{end}}
+  {{end}}{{end}}{{end}}
   <p class="muted">{{t "reason.unverified_all"}}{{if and $many $.HasPasskey}} {{t "request.uncheck_help"}}{{end}}</p>
 
   <section class="decision">

@@ -238,7 +238,9 @@ type requestView struct {
 	// Suggested is the duration the client asked for, for the page.
 	Suggested   string
 	Credentials []credentialView
-	Durations   []durationView
+	// Rows are the credentials grouped by shared prefix, for the request page.
+	Rows      []groupRow
+	Durations []durationView
 }
 
 // credentialView is a credential in a request, with the client's reason.
@@ -509,6 +511,7 @@ func (s *Server) requestView(p broker.Request, now time.Time) requestView {
 		}
 		rv.Credentials = append(rv.Credentials, cv)
 	}
+	rv.Rows = groupRows(rv.Credentials)
 	return rv
 }
 
