@@ -890,7 +890,33 @@ func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("web: %s denied request %s", emailOf(r), id)
-	back(w, r, "/", s.tr.T("deny.done")+noticeContext(p, p.Credentials)+".")
+	notice := s.tr.T("deny.done") + noticeContext(p, p.Credentials) + "."
+	if !keepCooldown(r) {
+		notice += s.endCooldown(r, p)
+	}
+	back(w, r, "/", notice)
+}
+
+// keepCooldown says whether a refusal keeps the client in its cooldown. The
+// page sends "quarantine" twice, a hidden 0 and the box's 1 when checked; a
+// form without the field (an old page) keeps the cooldown.
+func keepCooldown(r *http.Request) bool {
+	r.ParseForm()
+	v, ok := r.PostForm["quarantine"]
+	return !ok || slices.Contains(v, "1")
+}
+
+// endCooldown ends the cooldowns of the client of a request just refused,
+// when the approver chose no quarantine. The broker ends them by client, so
+// an earlier cooldown of the same session ends too. It returns the text for
+// the notice.
+func (s *Server) endCooldown(r *http.Request, p broker.Request) string {
+	n, err := s.broker.Unblock(p.Principal.ID)
+	if err != nil {
+		return " " + s.tr.T("unblock.failed", err.Error())
+	}
+	log.Printf("web: %s refused %s without cooldown (%d ended)", emailOf(r), p.ID, n)
+	return s.tr.T("deny.no_cooldown")
 }
 
 func (s *Server) request(id string) (broker.Request, bool) {
@@ -922,6 +948,8 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 		Only []string `json:"only"`
 		// Why is what the client reads about those left out.
 		Why string `json:"why"`
+		// NoCooldown: those left out may be asked for again at once.
+		NoCooldown bool `json:"no_cooldown"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
 		replyError(w, http.StatusBadRequest, s.tr.T("err.malformed"))
@@ -964,7 +992,7 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 		}
 		codes[c] = code
 	}
-	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Request: in.Request, Duration: d, Codes: codes, Only: only, Why: in.Why})
+	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Request: in.Request, Duration: d, Codes: codes, Only: only, Why: in.Why, NoCooldown: in.NoCooldown && len(only) > 0})
 	if err != nil {
 		replyError(w, http.StatusConflict, err.Error())
 		return
@@ -989,7 +1017,16 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	if len(a.Only) > 0 {
 		granted = a.Only
 	}
-	reply(w, map[string]string{"notice": s.tr.T("approve.done", Short(a.Duration)) + noticeContext(p, granted) + "."})
+	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(p, granted) + "."
+	if a.NoCooldown {
+		if _, err := s.broker.Unblock(p.Principal.ID); err != nil {
+			notice += " " + s.tr.T("unblock.failed", err.Error())
+		} else {
+			log.Printf("web: %s left part of %s out without cooldown", emailOf(r), a.Request)
+			notice += s.tr.T("approve.no_cooldown")
+		}
+	}
+	reply(w, map[string]string{"notice": notice})
 }
 
 func (s *Server) registerBegin(w http.ResponseWriter, r *http.Request) {

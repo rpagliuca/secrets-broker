@@ -15,7 +15,10 @@ type groupRow struct {
 	// credentials the group holds.
 	Prefix []string
 	N      int
-	Cred   *credentialView
+	// From is how many parts of Prefix the enclosing group already shows;
+	// the page writes those muted and the new parts in full.
+	From int
+	Cred *credentialView
 }
 
 // groupRows sorts the credentials by name and groups those that share a
@@ -73,7 +76,7 @@ func buildGroups(creds []credentialView, items []int, depth int) []groupRow {
 			}
 			d++
 		}
-		rows = append(rows, groupRow{Open: true, Prefix: first[:d], N: len(part)})
+		rows = append(rows, groupRow{Open: true, Prefix: first[:d], N: len(part), From: depth})
 		rows = append(rows, buildGroups(creds, part, d)...)
 		rows = append(rows, groupRow{Close: true})
 		start = end

@@ -93,6 +93,8 @@ type action struct {
 	Only []string
 	// Why is what the client reads about what was left out.
 	Why string
+	// NoCooldown: what was left out gets no cooldown.
+	NoCooldown bool
 	// reply is the ephemeral key the browser encrypts the vault key for,
 	// when opening (kindOpen).
 	reply *ecdh.PrivateKey

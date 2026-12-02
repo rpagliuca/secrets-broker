@@ -684,6 +684,12 @@ func TestRequestGroupsSharedPrefixes(t *testing.T) {
 	if strings.Count(page, `class="prefix-group"`) != 1 || !strings.Contains(page, `title="pessoal/github/rpagliuca/"`) {
 		t.Fatalf("no group for the shared prefix:\n%s", page)
 	}
+	// The group is a box that closes after its last credential, before the
+	// credential outside it.
+	loc := regexp.MustCompile(`</section>\s*</div>\s*</section>`).FindStringIndex(page)
+	if loc == nil || loc[0] > strings.Index(page, `title="yes/bitbucket/repo/db-masterdata/leitura"`) {
+		t.Fatalf("the group box does not close before the credential outside it:\n%s", page)
+	}
 	// Every credential keeps its full name, inside the group or not.
 	for _, n := range e.fake.requests[0].Credentials {
 		if !strings.Contains(page, `class="secret-name" title="`+n+`"`) {
@@ -692,5 +698,57 @@ func TestRequestGroupsSharedPrefixes(t *testing.T) {
 	}
 	if strings.Index(page, "claude-config") > strings.Index(page, "secrets-broker/escrita\"") {
 		t.Fatal("credentials are not sorted inside the group")
+	}
+}
+
+func TestRefusingWithoutCooldown(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	// The box checked, or a page without it: the cooldown stays.
+	for _, v := range []url.Values{{"id": {"abc123"}, "quarantine": {"0", "1"}}, {"id": {"abc123"}}} {
+		body, kind := form(v)
+		e.do("POST", "/deny", body, kind)
+	}
+	if len(e.fake.unblocked) != 0 {
+		t.Fatalf("ended a cooldown the approver kept: %v", e.fake.unblocked)
+	}
+	body, kind := form(url.Values{"id": {"abc123"}, "quarantine": {"0"}})
+	rec := e.do("POST", "/deny", body, kind)
+	if got := strings.Join(e.fake.unblocked, ","); got != "S-1" {
+		t.Fatalf("unblocked = %q", got)
+	}
+	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "Sem quarentena") {
+		t.Errorf("the notice does not say there is no cooldown: %q", loc)
+	}
+
+	// Part of a request left out, with the box unchecked: no cooldown for it.
+	d := newDevice(true)
+	e.registered(d)
+	e.fake.unblocked = nil
+	token, sig := e.signApproval(d, `{"request":"abc123","seconds":3600,"only":["git-org"],"no_cooldown":true}`)
+	if rec := e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig); rec.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", rec.Code, rec.Body)
+	}
+	if got := strings.Join(e.fake.unblocked, ","); got != "S-1" {
+		t.Fatalf("partial approval without cooldown: unblocked = %q", got)
+	}
+	// The whole request granted: nothing refused, nothing to unblock.
+	e.fake.unblocked = nil
+	token, sig = e.signApproval(d, `{"request":"abc123","seconds":3600,"no_cooldown":true}`)
+	e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig)
+	if len(e.fake.unblocked) != 0 {
+		t.Fatalf("whole approval unblocked %v", e.fake.unblocked)
+	}
+}
+
+func TestGroupBoxesWithPasskey(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.registered(newDevice(true))
+	e.fake.requests[0].Credentials = []string{"a/b/x", "a/b/y", "a/c"}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	if strings.Count(page, `class="grant-group"`) != 2 || strings.Count(page, `class="grant"`) < 3 {
+		t.Fatalf("a group without its box:\n%s", page)
+	}
+	if !strings.Contains(page, `id="quarantine" name="quarantine" value="1" form="deny" checked`) {
+		t.Fatal("the cooldown box is missing or unchecked")
 	}
 }
