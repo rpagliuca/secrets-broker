@@ -222,43 +222,56 @@
   }
 
   // Live: waiting requests, grants in force and cooldowns. The part is
-  // fetched every 3 seconds, also with the tab in the background, and
-  // replaced when it changes.
-  const live = document.getElementById("live");
-  if (live) {
+  // fetched every 3 seconds, also with the tab in the background. On the
+  // home page it replaces the list when it changes; on every page it keeps
+  // the tab title up to date (waiting requests, sealed vault), so that a tab
+  // left on another screen, such as the vault after opening it, still shows
+  // that something is waiting.
+  {
+    const live = document.getElementById("live");
     // The server already sends the title with the count; the base has none.
     const title = document.title.replace(/^(\(\d+\) )?(\[[^\]]*\] )?/, "");
     let last = null;
-    const mark = () => {
-      const n = live.querySelectorAll(".pending.summary-card").length;
-      const sealed = !!live.querySelector(".notice-sealed");
+    const mark = (root) => {
+      const n = root.querySelectorAll(".pending.summary-card").length;
+      const sealed = !!root.querySelector(".notice-sealed");
       document.title = (n ? "(" + n + ") " : "") + (sealed ? "[" + text("sealedTag") + "] " : "") + title;
     };
     const refresh = async () => {
       // Also in the background: that is when the title matters.
       if (busy) return;
       // A one-time code being typed must not vanish with the list.
-      const typing = [...live.querySelectorAll("input.code")].some((i) => i.value || i === document.activeElement);
-      if (typing) return;
+      if (live && [...live.querySelectorAll("input.code")].some((i) => i.value || i === document.activeElement)) return;
       try {
         const r = await fetch("/live", { headers: { Accept: "text/plain" } });
-        if (r.status === 401) return location.reload(); // the login expired
+        if (r.status === 401) {
+          // The login expired: the home page reloads into the login; other
+          // pages keep what is being done there.
+          if (live) location.reload();
+          return;
+        }
         if (!r.ok) return;
         const part = await r.text();
         if (busy || part === last) return;
         last = part;
+        if (!live) {
+          const doc = new DOMParser().parseFromString("<div>" + part + "</div>", "text/html");
+          mark(doc.body);
+          return;
+        }
         // What was open for reading stays open after the swap.
         const open = [...live.querySelectorAll("details[open][data-key]")].map((d) => d.dataset.key);
         live.innerHTML = part;
         live.querySelectorAll("details[data-key]").forEach((d) => {
           if (open.includes(d.dataset.key)) d.open = true;
         });
-        mark();
+        mark(live);
       } catch (e) {
         // No network: try again next time.
       }
     };
-    mark();
+    if (live) mark(live);
+    else refresh();
     // The tick comes from a worker, which the browser does not slow down in
     // a background tab; without a worker, a plain timer.
     try {
