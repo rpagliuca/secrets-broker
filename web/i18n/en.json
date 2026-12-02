@@ -106,6 +106,7 @@
  "request.duration_asked": "Duration · the client asked for %s",
  "request.gone": "this request is no longer waiting",
  "request.gone_long": "This request is no longer waiting: it was answered, it expired or the client ended.",
+ "request.n_in_group": "%d credentials under this prefix",
  "request.grant": "grant",
  "request.need_passkey_1": "To approve here,",
  "request.need_passkey_2": "register a passkey",

@@ -106,6 +106,7 @@
  "request.duration_asked": "Prazo · o agente pediu %s",
  "request.gone": "esse pedido não está mais esperando",
  "request.gone_long": "Esse pedido não está mais esperando: foi respondido, expirou ou a sessão acabou.",
+ "request.n_in_group": "%d segredos com este prefixo",
  "request.grant": "conceder",
  "request.need_passkey_1": "Para autorizar por aqui,",
  "request.need_passkey_2": "cadastre uma passkey",
