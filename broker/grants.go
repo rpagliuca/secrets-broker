@@ -374,10 +374,13 @@ func (g *Grants) RequestQueries(p Principal, credentials, hosts []string, sugges
 	var ask, said []string
 	var blocked time.Time
 	var told []*grantEntry
+	waiting := false
 	for _, c := range credentials {
 		e := g.entries[grantKey{p.ID, c}]
 		switch {
-		case slices.Contains(ask, c) || e != nil && (now.Before(e.until) || e.pending != ""):
+		case e != nil && e.pending != "":
+			waiting = true
+		case slices.Contains(ask, c) || e != nil && now.Before(e.until):
 		case e != nil && (now.Before(e.blockedUntil) || now.Before(e.unread)):
 			until := e.blockedUntil
 			if now.Before(e.unread) {
@@ -396,6 +399,11 @@ func (g *Grants) RequestQueries(p Principal, credentials, hosts []string, sugges
 		}
 	}
 	switch {
+	case len(ask) == 0 && waiting:
+		// Part of what was asked is still with the approver, who may answer
+		// it apart (DecideKeep): the refusal of the rest is told with the
+		// answer to everything, and the client goes on waiting.
+		return "", nil
 	case len(ask) == 0 && !blocked.IsZero():
 		for _, e := range told {
 			e.unread, e.refusal = time.Time{}, ""
@@ -472,6 +480,17 @@ const maxRefusal = 300
 // request, until the cooldown ends. It is the approver's text, passed on
 // as is; it is cut to maxRefusal bytes and kept on one line.
 func (g *Grants) DecideWhy(id string, d time.Duration, by string, codes map[string]string, only []string, why string) error {
+	return g.DecideKeep(id, d, by, codes, only, nil, why)
+}
+
+// DecideKeep is DecideWhy for an approver who answers only part of a
+// request and leaves the rest waiting: keep names the credentials that stay
+// in the request, unanswered, neither granted nor refused. The request
+// keeps its id, with only those credentials; the client goes on waiting for
+// them. With a duration, only (or, when empty, every credential not kept)
+// is granted and the rest refused; with zero, every credential not kept is
+// refused. Keeping every credential decides nothing and is an error.
+func (g *Grants) DecideKeep(id string, d time.Duration, by string, codes map[string]string, only, keep []string, why string) error {
 	why = strings.Join(strings.Fields(why), " ")
 	if len(why) > maxRefusal {
 		why = strings.ToValidUTF8(why[:maxRefusal], "")
@@ -495,15 +514,13 @@ func (g *Grants) DecideWhy(id string, d time.Duration, by string, codes map[stri
 		if waiting == nil {
 			return fmt.Errorf("no waiting request %q (answered or expired)", id)
 		}
-		for _, c := range only {
-			if !slices.Contains(waiting.Credentials, c) {
-				return fmt.Errorf("%q is not in request %s", c, id)
-			}
+		if err := checkKeep(waiting, only, keep); err != nil {
+			return err
 		}
 		var needs, missing []string
 		for _, c := range waiting.NeedsCode {
-			if len(only) > 0 && !slices.Contains(only, c) {
-				continue // left out: its code is not used
+			if len(only) > 0 && !slices.Contains(only, c) || slices.Contains(keep, c) {
+				continue // left out or kept: its code is not used
 			}
 			needs = append(needs, c)
 			if codes[c] == "" {
@@ -529,11 +546,22 @@ func (g *Grants) DecideWhy(id string, d time.Duration, by string, codes map[stri
 	if req == nil {
 		return fmt.Errorf("no waiting request %q (answered or expired)", id)
 	}
-	g.drop(req)
+	if err := checkKeep(&req.Request, only, keep); err != nil {
+		return err
+	}
+	if len(keep) == 0 {
+		g.drop(req)
+	}
 	granted, refused := req.Request, req.Request
 	granted.Credentials, refused.Credentials = nil, nil
 	for _, c := range req.Credentials {
+		if slices.Contains(keep, c) {
+			continue // still waiting, in the same request
+		}
 		e := g.entries[grantKey{req.Principal.ID, c}]
+		if e.pending == req.ID {
+			e.pending = "" // answered; drop does it when nothing is kept
+		}
 		if d == 0 || len(only) > 0 && d > 0 && !slices.Contains(only, c) {
 			e.blockedUntil, e.refusal = now.Add(g.cooldown), why
 			refused.Credentials = append(refused.Credentials, c)
@@ -554,13 +582,65 @@ func (g *Grants) DecideWhy(id string, d time.Duration, by string, codes map[stri
 	if why != "" {
 		said = ": " + strconv.Quote(why)
 	}
+	if len(keep) > 0 {
+		req.Request = keptPart(req.Request, keep)
+	}
 	if d == 0 {
-		g.record(req.Request, "refused", "by "+by+said)
+		g.record(refused, "refused", "by "+by+said)
 		return nil
 	}
 	g.record(granted, "granted", fmt.Sprintf("for %s, by %s", d, by))
 	g.record(refused, "refused", "left out of the grant, by "+by+said)
 	return nil
+}
+
+// checkKeep checks the names of a partial answer: each of the request,
+// none both granted and kept, and something left to decide.
+func checkKeep(req *Request, only, keep []string) error {
+	for _, c := range append(slices.Clone(only), keep...) {
+		if !slices.Contains(req.Credentials, c) {
+			return fmt.Errorf("%q is not in request %s", c, req.ID)
+		}
+	}
+	for _, c := range keep {
+		if slices.Contains(only, c) {
+			return fmt.Errorf("%q cannot be granted and kept waiting", c)
+		}
+	}
+	if len(keep) > 0 && !slices.ContainsFunc(req.Credentials, func(c string) bool { return !slices.Contains(keep, c) }) {
+		return fmt.Errorf("keeping all of request %s waiting decides nothing", req.ID)
+	}
+	return nil
+}
+
+// keptPart is what is left of a request after a partial answer: the
+// credentials kept waiting, with their reasons, queries and codes.
+func keptPart(req Request, keep []string) Request {
+	out := req
+	out.Credentials, out.NeedsCode, out.Reasons, out.Queries = nil, nil, nil, nil
+	for _, c := range req.Credentials {
+		if !slices.Contains(keep, c) {
+			continue
+		}
+		out.Credentials = append(out.Credentials, c)
+		if slices.Contains(req.NeedsCode, c) {
+			out.NeedsCode = append(out.NeedsCode, c)
+		}
+		if why, ok := req.Reasons[c]; ok {
+			if out.Reasons == nil {
+				out.Reasons = map[string]string{}
+			}
+			out.Reasons[c] = why
+		}
+		if q, ok := req.Queries[c]; ok {
+			if out.Queries == nil {
+				out.Queries = map[string]Query{}
+			}
+			out.Queries[c] = q
+		}
+	}
+	out.Credential = out.Credentials[0]
+	return out
 }
 
 // Revoke ends the grants and waiting requests of a client, or of every
