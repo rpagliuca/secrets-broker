@@ -58,12 +58,15 @@ func (f *fake) Grants() ([]broker.Grant, error) {
 	defer f.mu.Unlock()
 	return append([]broker.Grant(nil), f.grants...), nil
 }
-func (f *fake) Approve(id string, d time.Duration, codes map[string]string, only []string, why string) error {
+func (f *fake) Approve(id string, d time.Duration, codes map[string]string, only, keep []string, why string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec := id + " " + d.String()
 	if len(only) > 0 {
 		rec += " only=" + strings.Join(only, "+")
+	}
+	if len(keep) > 0 {
+		rec += " keep=" + strings.Join(keep, "+")
 	}
 	for n, c := range codes {
 		rec += " " + n + "=" + c
@@ -71,9 +74,12 @@ func (f *fake) Approve(id string, d time.Duration, codes map[string]string, only
 	f.approved = append(f.approved, rec)
 	return nil
 }
-func (f *fake) Deny(id, why string) error {
+func (f *fake) Deny(id string, keep []string, why string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(keep) > 0 {
+		id += " keep=" + strings.Join(keep, "+")
+	}
 	f.denied = append(f.denied, id)
 	return nil
 }
@@ -430,7 +436,7 @@ func TestStrangeArgumentsNeverReachTheSocket(t *testing.T) {
 			t.Errorf("revoke %q: %v", who, err)
 		}
 	}
-	if err := c.Approve("abc", time.Hour, map[string]string{"aws:x": "12a456"}, nil, ""); err == nil || !strings.Contains(err.Error(), "one-time code") {
+	if err := c.Approve("abc", time.Hour, map[string]string{"aws:x": "12a456"}, nil, nil, ""); err == nil || !strings.Contains(err.Error(), "one-time code") {
 		t.Errorf("bad code: %v", err)
 	}
 	if got := cleanWhy("line one\nline\ttwo\x00"); got != "line one line two" {
@@ -762,8 +768,8 @@ func TestGroupBoxesWithPasskey(t *testing.T) {
 	e.registered(newDevice(true))
 	e.fake.requests[0].Credentials = []string{"a/b/x", "a/b/y", "a/c"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
-	if strings.Count(page, `class="grant-group"`) != 2 || strings.Count(page, `class="grant"`) < 3 {
-		t.Fatalf("a group without its box:\n%s", page)
+	if strings.Count(page, `class="choice group-choice"`) != 2 || strings.Count(page, `class="choice" name="choice:`) != 9 {
+		t.Fatalf("a group or a credential without its three choices:\n%s", page)
 	}
 	if !strings.Contains(page, `id="quarantine" name="quarantine" value="1" form="deny" checked`) {
 		t.Fatal("the cooldown box is missing or unchecked")
@@ -839,5 +845,92 @@ func TestRisksAccessIsReadOrWrite(t *testing.T) {
 	os.WriteFile(path, []byte(`{"a": {"risk": "low", "why": "x", "access": "leitura"}}`), 0o644)
 	if _, err := LoadRisks(path); err == nil || !strings.Contains(err.Error(), "use read or write") {
 		t.Fatalf("an unknown access was accepted: %v", err)
+	}
+}
+
+// addRequest puts a second request of the same client (S-1) waiting.
+func (e *env) addRequest(id string, credentials []string, suggested time.Duration) {
+	e.fake.requests = append(e.fake.requests, broker.Request{ID: id, Principal: broker.Principal{ID: "S-1", Name: "fix the build"},
+		Credentials: credentials, Created: e.server.now().Add(-time.Minute), Suggested: suggested})
+}
+
+// The requests of one client still waiting are reviewed together: one card
+// on the home page, one page with every credential, and the shortest
+// duration asked for suggested.
+func TestRequestsOfAClientTogether(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.registered(newDevice(true))
+	e.addRequest("def456", []string{"github"}, time.Hour)
+	e.fake.requests = append(e.fake.requests, broker.Request{ID: "zzz999", Principal: broker.Principal{ID: "S-9", Name: "other"},
+		Credentials: []string{"aws:root"}, Created: e.server.now()})
+	home := e.do("GET", "/", "").Body.String()
+	if strings.Count(home, `summary-card`) != 2 || !strings.Contains(home, `href="/request/abc123"`) || strings.Contains(home, `href="/request/def456"`) {
+		t.Fatalf("want one card per client:\n%s", home)
+	}
+	if !strings.Contains(home, "2 pedidos juntos") {
+		t.Fatal("the card does not say it joins two requests")
+	}
+	for _, id := range []string{"abc123", "def456"} {
+		page := e.do("GET", "/request/"+id, "").Body.String()
+		for _, want := range []string{`title="git-org"`, `title="ssh:git"`, `title="github"`,
+			`<input type="hidden" name="id" value="abc123"><input type="hidden" name="id" value="def456">`} {
+			if !strings.Contains(page, want) {
+				t.Fatalf("/request/%s without %s:\n%s", id, want, page)
+			}
+		}
+		if strings.Contains(page, "aws:root") {
+			t.Fatal("another client's request on the page")
+		}
+		if !regexp.MustCompile(`class="duration chosen" data-seconds="3600"`).MatchString(page) {
+			t.Fatalf("the shortest duration asked (1 h) is not the one suggested:\n%s", page)
+		}
+	}
+}
+
+// One approval answers every request on the page: per request, what is
+// granted, what stays waiting and what is refused; a request with nothing
+// granted is refused but for what it keeps, and one all kept is untouched.
+func TestApprovingRequestsTogetherWithKeep(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	d := newDevice(true)
+	e.registered(d)
+	e.addRequest("def456", []string{"github", "aws:root"}, 0)
+	e.addRequest("ghi789", []string{"git-x"}, 0)
+	token, sig := e.signApproval(d, `{"requests":["abc123","def456","ghi789"],"seconds":3600,"only":["git-org"],"keep":["github","git-x"]}`)
+	rec := e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", rec.Code, rec.Body)
+	}
+	if got := strings.Join(e.fake.approved, ","); got != "abc123 1h0m0s only=git-org" {
+		t.Fatalf("approved = %q", got)
+	}
+	if got := strings.Join(e.fake.denied, ","); got != "def456 keep=github" {
+		t.Fatalf("denied = %q", got)
+	}
+	if !strings.Contains(rec.Body.String(), "Em aberto, esperando: github, git-x.") {
+		t.Fatalf("the notice does not say what stays waiting: %s", rec.Body)
+	}
+	// Nothing granted: refused as a whole is not an approval.
+	if rec := e.do("POST", "/approve/begin", `{"requests":["abc123"],"seconds":3600,"only":[],"keep":["git-org","ssh:git"]}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("approval granting nothing: %d", rec.Code)
+	}
+	// A request of another client cannot join.
+	e.fake.requests = append(e.fake.requests, broker.Request{ID: "zzz999", Principal: broker.Principal{ID: "S-9"}, Credentials: []string{"x"}})
+	if rec := e.do("POST", "/approve/begin", `{"requests":["abc123","zzz999"],"seconds":3600}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("two clients in one approval: %d", rec.Code)
+	}
+}
+
+// Denying refuses every request on the page but for what is kept open.
+func TestDenyingKeepsWhatStaysOpen(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.addRequest("def456", []string{"github"}, 0)
+	body, kind := form(url.Values{"id": {"abc123", "def456"}, "keep": {"ssh:git", "github"}})
+	rec := e.do("POST", "/deny", body, kind)
+	if got := strings.Join(e.fake.denied, ","); got != "abc123 keep=ssh:git" {
+		t.Fatalf("denied = %q", got)
+	}
+	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "Em aberto, esperando: ssh:git, github.") {
+		t.Errorf("the notice does not say what stays waiting: %q", loc)
 	}
 }

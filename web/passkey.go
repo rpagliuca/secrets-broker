@@ -80,17 +80,28 @@ const (
 	kindOpen    = "open"    // open the vault
 )
 
+// part is the answer to one request: Only, when not empty, lists the
+// credentials granted, Keep those left waiting, and the rest is refused. A
+// part that grants nothing refuses (Deny) what it does not keep.
+type part struct {
+	Request    string
+	Only, Keep []string
+	Grants     bool
+}
+
 // action is what a signature authorizes. Each signature is for one action
 // of one kind, kept on the server with the challenge.
 type action struct {
 	Kind     string
-	Request  string
 	Duration time.Duration
 	// Codes are the one-time codes typed with the approval.
 	Codes map[string]string
-	// Only, when not empty, lists the credentials granted; the rest of the
-	// request is refused.
-	Only []string
+	// Parts are the requests of one client answered together, each with
+	// what it grants and what it keeps waiting.
+	Parts []part
+	// Untouched lists the credentials of requests kept waiting whole, for
+	// the notice: nothing is said to the broker about them.
+	Untouched []string
 	// Why is what the client reads about what was left out.
 	Why string
 	// NoCooldown: what was left out gets no cooldown.

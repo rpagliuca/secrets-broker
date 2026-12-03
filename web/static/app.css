@@ -95,9 +95,20 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .access { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
 .access.write { background: var(--write); color: var(--card); border: 1px solid var(--write); }
 .access.read { color: var(--muted); border: 1px dashed var(--muted); }
-.risk-line { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-label.grant { display: inline-flex; align-items: center; gap: 6px; font-size: .95rem; font-weight: 600; cursor: pointer; }
-label.grant input { width: 1.25rem; height: 1.25rem; margin: 0; }
+.risk-line { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
+/* The choice of each credential: grant, keep open or deny, as one
+   segmented control; the group's sets all under it. */
+.choice { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card); }
+.choice label, .choice button { position: relative; display: inline-flex; margin: 0; align-items: center; min-height: 34px; padding: 0 11px; font-size: .85rem; font-weight: 600; cursor: pointer; color: var(--muted); background: transparent; border: 0; border-radius: 0; white-space: nowrap; }
+.choice label + label, .choice button + button { border-left: 1px solid var(--border); }
+.choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.choice label:has(input:focus-visible) { outline: 2px solid var(--action); outline-offset: -2px; }
+.choice label[data-v=grant]:has(input:checked), .choice button[data-set=grant][aria-pressed=true] { background: var(--ok); color: var(--card); }
+.choice label[data-v=keep]:has(input:checked), .choice button[data-set=keep][aria-pressed=true] { background: var(--pending); color: var(--card); }
+.choice label[data-v=deny]:has(input:checked), .choice button[data-set=deny][aria-pressed=true] { background: var(--danger); color: var(--card); }
+.group-choice.partial { opacity: .55; }
+.req-secret.kept { border-style: dashed; }
+.req-secret.kept > :not(.risk-line) { opacity: .5; }
 .req-secret.left-out { border-top-color: var(--border); }
 .req-secret.left-out > :not(.risk-line) { opacity: .4; text-decoration: line-through; }
 .secret-name { margin: 0 0 10px; overflow-wrap: anywhere; }
@@ -142,11 +153,11 @@ dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
    is where the prefix ends. Groups are translucent, so a nested group is a
    shade darker than its parent; credential cards stay opaque on top. */
 .prefix-group { background: rgba(0, 0, 0, .035); border: 1px solid var(--border); border-radius: 12px; margin: 12px 0; overflow: hidden; }
-.prefix-group > .prefix { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0, 0, 0, .03); }
+.prefix-group > .prefix { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0, 0, 0, .03); }
 .prefix-group > .prefix .path { font-family: ui-monospace, monospace; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
 .prefix-group > .prefix .slash { color: var(--muted); font-weight: 400; }
 .prefix-group > .prefix .known { color: var(--muted); font-weight: 400; }
-.prefix-group > .prefix .prefix-text { flex: 1; min-width: 0; }
+.prefix-group > .prefix .prefix-text { flex: 1 1 14rem; min-width: 0; }
 .prefix-group > .prefix .count { display: block; color: var(--muted); font-size: .78rem; }
 .prefix-group > .prefix-body { padding: 0 10px; }
 .prefix-group > .prefix-body > .req-secret, .prefix-group > .prefix-body > .prefix-group { margin: 10px 0; }
@@ -158,8 +169,7 @@ dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
   .prefix-group > .prefix { padding: 7px 9px; }
   .prefix-group > .prefix-body { padding: 0 6px; }
 }
-.prefix-group > .prefix .group-grant { margin: 0; flex: none; font-size: .85rem; }
-.prefix-group > .prefix .group-grant input { width: 1.1rem; height: 1.1rem; }
+.prefix-group > .prefix .group-choice { margin: 0; }
+.prefix-group > .prefix .group-choice button { min-height: 30px; padding: 0 9px; font-size: .78rem; }
 label.quarantine { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; font-size: .92rem; cursor: pointer; }
 label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2px 0 0; flex: none; }
-.prefix-group > .prefix .group-grant.partial { opacity: .5; }

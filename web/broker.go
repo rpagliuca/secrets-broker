@@ -24,10 +24,13 @@ type Broker interface {
 	Grants() ([]broker.Grant, error)
 	// Approve grants a request. codes has the one-time code of each
 	// credential that needs one; only, when not empty, lists the
-	// credentials granted (the rest is refused); why is what the client
+	// credentials granted (the rest is refused, but for keep); keep lists
+	// those left waiting in the request, unanswered; why is what the client
 	// reads about what was refused.
-	Approve(id string, d time.Duration, codes map[string]string, only []string, why string) error
-	Deny(id, why string) error
+	Approve(id string, d time.Duration, codes map[string]string, only, keep []string, why string) error
+	// Deny refuses a request, but for the credentials in keep, which stay
+	// waiting.
+	Deny(id string, keep []string, why string) error
 	// Revoke ends the grants of a client, or of all with "all".
 	Revoke(who string) (int, error)
 	Events(since time.Time) ([]broker.Event, error)
@@ -100,7 +103,20 @@ func (c *SocketBroker) Grants() ([]broker.Grant, error) {
 
 var oneTimeCode = regexp.MustCompile(`^[0-9]{6,8}$`)
 
-func (c *SocketBroker) Approve(id string, d time.Duration, codes map[string]string, only []string, why string) error {
+// names puts a list of credentials on the control line: "-only a,b".
+func names(flag string, list []string) ([]string, error) {
+	if len(list) == 0 {
+		return nil, nil
+	}
+	for _, name := range list {
+		if !identifier.MatchString(name) {
+			return nil, fmt.Errorf("invalid argument: %q", name)
+		}
+	}
+	return []string{flag, strings.Join(list, ",")}, nil
+}
+
+func (c *SocketBroker) Approve(id string, d time.Duration, codes map[string]string, only, keep []string, why string) error {
 	if d <= 0 {
 		return errors.New("the duration must be positive")
 	}
@@ -108,13 +124,12 @@ func (c *SocketBroker) Approve(id string, d time.Duration, codes map[string]stri
 		return fmt.Errorf("invalid argument: %q", id)
 	}
 	parts := []string{"approve", id, d.String()}
-	if len(only) > 0 {
-		for _, name := range only {
-			if !identifier.MatchString(name) {
-				return fmt.Errorf("invalid argument: %q", name)
-			}
+	for flag, list := range map[string][]string{"-only": only, "-keep": keep} {
+		more, err := names(flag, list)
+		if err != nil {
+			return err
 		}
-		parts = append(parts, "-only", strings.Join(only, ","))
+		parts = append(parts, more...)
 	}
 	for name, code := range codes {
 		if !identifier.MatchString(name) || !oneTimeCode.MatchString(code) {
@@ -148,15 +163,22 @@ func cleanWhy(m string) string {
 	return m
 }
 
-func (c *SocketBroker) Deny(id, why string) error {
+func (c *SocketBroker) Deny(id string, keep []string, why string) error {
 	if !identifier.MatchString(id) {
 		return fmt.Errorf("invalid argument: %q", id)
 	}
 	line := "deny " + id
+	more, err := names("-keep", keep)
+	if err != nil {
+		return err
+	}
+	if len(more) > 0 {
+		line += " " + strings.Join(more, " ")
+	}
 	if w := cleanWhy(why); w != "" {
 		line += " " + w
 	}
-	_, err := broker.ControlRequest(c.Socket, line, nil)
+	_, err = broker.ControlRequest(c.Socket, line, nil)
 	return err
 }
 

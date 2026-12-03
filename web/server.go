@@ -249,8 +249,11 @@ type badgeView struct {
 	MFAKey, MFAAccount, MFACommand string
 }
 
+// requestView is what one client waits for: every request of it waiting,
+// answered together. ID is the oldest, IDs all of them.
 type requestView struct {
 	ID, Session, Name, Ago string
+	IDs                    []string
 	High                   bool
 	// For the summary card of the home page: how many of each risk, and
 	// whether one needs a one-time code.
@@ -266,8 +269,10 @@ type requestView struct {
 
 // credentialView is a credential in a request, with the client's reason.
 type credentialView struct {
-	Badge  badgeView
-	Reason string
+	Badge badgeView
+	// Request is the id of the request it came in.
+	Request string
+	Reason  string
 	// NeedsCode: granted only with the one-time code typed with it.
 	NeedsCode bool
 	// Query is the SQL the client wants to run once, and Timeout the most
@@ -371,9 +376,9 @@ func (s *Server) alive(v *view) error {
 	v.HasPasskey = len(s.passkeys.List()) > 0
 	now := s.now()
 	names := map[string]string{}
-	for _, p := range requests {
-		rv := s.requestView(p, now)
-		names[p.Principal.ID] = rv.Name
+	for _, ps := range byClient(requests) {
+		rv := s.requestView(ps, now)
+		names[rv.Session] = rv.Name
 		v.Requests = append(v.Requests, rv)
 	}
 	name := func(id string) string {
@@ -387,12 +392,13 @@ func (s *Server) alive(v *view) error {
 	return nil
 }
 
-// requestPage shows one request alone, full screen: where each reason is
-// read and the decision made. The home page only summarizes.
+// requestPage shows, full screen, the request and every other request of
+// the same client still waiting: where each reason is read and the
+// decision made, once for all. The home page only summarizes.
 func (s *Server) requestPage(w http.ResponseWriter, r *http.Request) {
 	v := view{Email: emailOf(r), HasPasskey: len(s.passkeys.List()) > 0}
-	if p, ok := s.request(r.PathValue("id")); ok {
-		rv := s.requestView(p, s.now())
+	if ps := s.clientRequests(r.PathValue("id")); len(ps) > 0 {
+		rv := s.requestView(ps, s.now())
 		v.Request = &rv
 	}
 	s.show(w, "request.html", v)
@@ -501,15 +507,71 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 	return sessions
 }
 
-func (s *Server) requestView(p broker.Request, now time.Time) requestView {
-	name := p.Principal.Name
+// byClient groups the waiting requests by client, each group oldest
+// first, the groups in the order of their oldest request.
+func byClient(requests []broker.Request) [][]broker.Request {
+	sorted := slices.Clone(requests)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Created.Before(sorted[j].Created) })
+	var out [][]broker.Request
+	at := map[string]int{}
+	for _, p := range sorted {
+		i, ok := at[p.Principal.ID]
+		if !ok {
+			i = len(out)
+			at[p.Principal.ID] = i
+			out = append(out, nil)
+		}
+		out[i] = append(out[i], p)
+	}
+	return out
+}
+
+// clientRequests finds a waiting request and returns it with the other
+// requests of its client still waiting, oldest first; nil without it.
+func (s *Server) clientRequests(id string) []broker.Request {
+	requests, err := s.broker.Pending()
+	if err != nil {
+		return nil
+	}
+	for _, ps := range byClient(requests) {
+		if slices.ContainsFunc(ps, func(p broker.Request) bool { return p.ID == id }) {
+			return ps
+		}
+	}
+	return nil
+}
+
+// requestView joins the requests of one client. The duration suggested is
+// the shortest any of them asked for.
+func (s *Server) requestView(ps []broker.Request, now time.Time) requestView {
+	first := ps[0]
+	name := ""
+	var suggested time.Duration
+	for _, p := range ps {
+		if name == "" {
+			name = p.Principal.Name
+		}
+		if p.Suggested > 0 && (suggested == 0 || p.Suggested < suggested) {
+			suggested = p.Suggested
+		}
+	}
 	if name == "" {
-		name = s.names.Name(p.Principal.ID)
+		name = s.names.Name(first.Principal.ID)
 	}
-	rv := requestView{ID: p.ID, Session: p.Principal.ID, Name: name, Ago: Short(now.Sub(p.Created)), Durations: s.durationViews(p.Suggested)}
-	if p.Suggested > 0 {
-		rv.Suggested = Short(p.Suggested)
+	rv := requestView{ID: first.ID, Session: first.Principal.ID, Name: name, Ago: Short(now.Sub(first.Created)), Durations: s.durationViews(suggested)}
+	if suggested > 0 {
+		rv.Suggested = Short(suggested)
 	}
+	for _, p := range ps {
+		rv.IDs = append(rv.IDs, p.ID)
+		s.addCredentials(&rv, p)
+	}
+	rv.Rows = groupRows(rv.Credentials)
+	return rv
+}
+
+// addCredentials puts the credentials of one request in the view.
+func (s *Server) addCredentials(rv *requestView, p broker.Request) {
 	for _, c := range p.Credentials {
 		b := s.badge(c)
 		rv.High = rv.High || b.Risk == "high"
@@ -523,7 +585,7 @@ func (s *Server) requestView(p broker.Request, now time.Time) requestView {
 		}
 		needs := slices.Contains(p.NeedsCode, c)
 		rv.NeedsCode = rv.NeedsCode || needs
-		cv := credentialView{Badge: b, Reason: p.Reasons[c], NeedsCode: needs, Parts: strings.Split(c, "/")}
+		cv := credentialView{Badge: b, Request: p.ID, Reason: p.Reasons[c], NeedsCode: needs, Parts: strings.Split(c, "/")}
 		if q, ok := p.Queries[c]; ok {
 			cv.Query, cv.QueryLines = q.SQL, strings.Count(strings.TrimSpace(q.SQL), "\n")+1
 			if q.Timeout > 0 {
@@ -532,8 +594,6 @@ func (s *Server) requestView(p broker.Request, now time.Time) requestView {
 		}
 		rv.Credentials = append(rv.Credentials, cv)
 	}
-	rv.Rows = groupRows(rv.Credentials)
-	return rv
 }
 
 func (s *Server) passkeyPage(w http.ResponseWriter, r *http.Request) {
@@ -898,22 +958,51 @@ func (s *Server) unblock(w http.ResponseWriter, r *http.Request) {
 	back(w, r, "/", s.tr.T("unblock.done"))
 }
 
-// deny refuses a request. It only reduces access too.
+// deny refuses the requests of a client shown on the page ("id", once
+// each), but for the credentials marked to stay waiting ("keep"). It only
+// reduces access too.
 func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
-	id := r.FormValue("id")
-	p, ok := s.request(id)
-	if !ok {
+	r.ParseForm()
+	keep := r.PostForm["keep"]
+	var first broker.Request
+	var refused, kept []string
+	for _, id := range r.PostForm["id"] {
+		p, ok := s.request(id)
+		if !ok {
+			continue
+		}
+		var keepHere, refuseHere []string
+		for _, c := range p.Credentials {
+			if slices.Contains(keep, c) {
+				keepHere = append(keepHere, c)
+			} else {
+				refuseHere = append(refuseHere, c)
+			}
+		}
+		if len(refuseHere) == 0 {
+			kept = append(kept, keepHere...)
+			continue
+		}
+		if err := s.broker.Deny(id, keepHere, r.FormValue("why")); err != nil {
+			back(w, r, "/", s.tr.T("deny.failed", err.Error()))
+			return
+		}
+		log.Printf("web: %s denied request %s (kept waiting: %d)", emailOf(r), id, len(keepHere))
+		if first.ID == "" {
+			first = p
+		}
+		refused, kept = append(refused, refuseHere...), append(kept, keepHere...)
+	}
+	if first.ID == "" {
 		back(w, r, "/", s.tr.T("request.gone"))
 		return
 	}
-	if err := s.broker.Deny(id, r.FormValue("why")); err != nil {
-		back(w, r, "/", s.tr.T("deny.failed", err.Error()))
-		return
+	notice := s.tr.T("deny.done") + noticeContext(first, refused) + "."
+	if len(kept) > 0 {
+		notice += " " + s.tr.T("request.kept", strings.Join(kept, ", "))
 	}
-	log.Printf("web: %s denied request %s", emailOf(r), id)
-	notice := s.tr.T("deny.done") + noticeContext(p, p.Credentials) + "."
 	if !keepCooldown(r) {
-		notice += s.endCooldown(r, p, p.Credentials, "deny.no_cooldown_told", "deny.no_cooldown")
+		notice += s.endCooldown(r, first, refused, "deny.no_cooldown_told", "deny.no_cooldown")
 	}
 	back(w, r, "/", notice)
 }
@@ -981,21 +1070,27 @@ func reply(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// approveBegin returns the passkey challenge to grant a request for a
-// duration. The request and the duration are kept here with the challenge.
+// approveBegin returns the passkey challenge to answer the requests of a
+// client for a duration. What is granted, kept and refused is kept here
+// with the challenge.
 func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Request string            `json:"request"`
-		Seconds int64             `json:"seconds"`
-		Codes   map[string]string `json:"codes"`
-		// Only lists the credentials granted, when not all.
+		// Requests are the ids answered, all of one client; Request is
+		// the one id of a page with a single request.
+		Request  string            `json:"request"`
+		Requests []string          `json:"requests"`
+		Seconds  int64             `json:"seconds"`
+		Codes    map[string]string `json:"codes"`
+		// Only lists the credentials granted, when not all; Keep those
+		// left waiting. The rest is refused.
 		Only []string `json:"only"`
-		// Why is what the client reads about those left out.
+		Keep []string `json:"keep"`
+		// Why is what the client reads about those refused.
 		Why string `json:"why"`
-		// NoCooldown: those left out may be asked for again at once.
+		// NoCooldown: those refused may be asked for again at once.
 		NoCooldown bool `json:"no_cooldown"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		replyError(w, http.StatusBadRequest, s.tr.T("err.malformed"))
 		return
 	}
@@ -1004,39 +1099,86 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 		replyError(w, http.StatusBadRequest, s.tr.T("approve.bad_duration"))
 		return
 	}
-	p, ok := s.request(in.Request)
-	if !ok {
-		replyError(w, http.StatusConflict, s.tr.T("request.gone"))
-		return
+	ids := in.Requests
+	if len(ids) == 0 {
+		ids = []string{in.Request}
 	}
-	// Partial grant: the names marked must be of the request, once each.
-	// All marked is the whole request.
-	var only []string
-	for _, c := range in.Only {
-		if !slices.Contains(p.Credentials, c) || slices.Contains(only, c) {
+	var ps []broker.Request
+	for _, id := range ids {
+		p, ok := s.request(id)
+		if !ok {
+			replyError(w, http.StatusConflict, s.tr.T("request.gone"))
+			return
+		}
+		if len(ps) > 0 && p.Principal.ID != ps[0].Principal.ID || slices.ContainsFunc(ps, func(q broker.Request) bool { return q.ID == id }) {
+			replyError(w, http.StatusBadRequest, s.tr.T("err.malformed"))
+			return
+		}
+		ps = append(ps, p)
+	}
+	// The names marked must be of the requests, once each, and none both
+	// granted and kept.
+	all := map[string]string{} // credential: request
+	for _, p := range ps {
+		for _, c := range p.Credentials {
+			all[c] = p.ID
+		}
+	}
+	var marked []string
+	for _, c := range append(slices.Clone(in.Only), in.Keep...) {
+		if _, ok := all[c]; !ok || slices.Contains(marked, c) {
 			replyError(w, http.StatusBadRequest, s.tr.T("approve.not_in_request", c))
 			return
 		}
-		only = append(only, c)
+		marked = append(marked, c)
 	}
-	if len(only) == len(p.Credentials) {
-		only = nil
-	}
-	// Only the codes of the granted credentials that need one go on, and
-	// all of them.
+	grantAll := len(in.Only) == 0 // an old page: everything not kept
+	granted := func(c string) bool { return !slices.Contains(in.Keep, c) && (grantAll || slices.Contains(in.Only, c)) }
+	var parts []part
+	var untouched []string
 	codes := map[string]string{}
-	for _, c := range p.NeedsCode {
-		if len(only) > 0 && !slices.Contains(only, c) {
-			continue
+	anyGrant, anyRefused := false, false
+	for _, p := range ps {
+		pt := part{Request: p.ID}
+		for _, c := range p.Credentials {
+			switch {
+			case slices.Contains(in.Keep, c):
+				pt.Keep = append(pt.Keep, c)
+			case granted(c):
+				pt.Only = append(pt.Only, c)
+			default:
+				anyRefused = true
+			}
 		}
-		code := strings.TrimSpace(in.Codes[c])
-		if !oneTimeCode.MatchString(code) {
-			replyError(w, http.StatusBadRequest, s.tr.T("approve.need_code", c))
-			return
+		pt.Grants = len(pt.Only) > 0
+		anyGrant = anyGrant || pt.Grants
+		if len(pt.Keep) == len(p.Credentials) {
+			untouched = append(untouched, pt.Keep...)
+			continue // all of it stays waiting: nothing to tell the broker
 		}
-		codes[c] = code
+		if len(pt.Only) == len(p.Credentials) {
+			pt.Only = nil // the whole request
+		}
+		// Only the codes of the granted credentials that need one go on,
+		// and all of them.
+		for _, c := range p.NeedsCode {
+			if !granted(c) {
+				continue
+			}
+			code := strings.TrimSpace(in.Codes[c])
+			if !oneTimeCode.MatchString(code) {
+				replyError(w, http.StatusBadRequest, s.tr.T("approve.need_code", c))
+				return
+			}
+			codes[c] = code
+		}
+		parts = append(parts, pt)
 	}
-	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Request: in.Request, Duration: d, Codes: codes, Only: only, Why: in.Why, NoCooldown: in.NoCooldown && len(only) > 0})
+	if !anyGrant {
+		replyError(w, http.StatusBadRequest, s.tr.T("approve.mark_one"))
+		return
+	}
+	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Duration: d, Codes: codes, Parts: parts, Untouched: untouched, Why: in.Why, NoCooldown: in.NoCooldown && anyRefused})
 	if err != nil {
 		replyError(w, http.StatusConflict, err.Error())
 		return
@@ -1044,32 +1186,59 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{"token": token, "options": options})
 }
 
-// approveFinish checks the passkey signature and grants the request.
+// approveFinish checks the passkey signature and answers each request.
 func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	a, err := s.passkeys.FinishApproval(emailOf(r), r.URL.Query().Get("token"), r)
 	if err != nil {
 		replyError(w, http.StatusForbidden, err.Error())
 		return
 	}
-	p, _ := s.request(a.Request)
-	if err := s.broker.Approve(a.Request, a.Duration, a.Codes, a.Only, a.Why); err != nil {
-		replyError(w, http.StatusConflict, s.tr.T("approve.broker_refused", err.Error()))
-		return
-	}
-	log.Printf("web: %s granted request %s for %s, with a passkey", emailOf(r), a.Request, a.Duration)
-	granted := p.Credentials
-	if len(a.Only) > 0 {
-		granted = a.Only
-	}
-	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(p, granted) + "."
-	if a.NoCooldown {
-		var refused []string
+	var first broker.Request
+	var granted, refused, kept, done []string
+	for _, pt := range a.Parts {
+		p, _ := s.request(pt.Request)
+		if first.ID == "" {
+			first = p
+		}
+		if pt.Grants {
+			codes := map[string]string{}
+			for _, c := range p.NeedsCode {
+				if code, ok := a.Codes[c]; ok {
+					codes[c] = code
+				}
+			}
+			err = s.broker.Approve(pt.Request, a.Duration, codes, pt.Only, pt.Keep, a.Why)
+		} else {
+			err = s.broker.Deny(pt.Request, pt.Keep, a.Why)
+		}
+		if err != nil {
+			msg := s.tr.T("approve.broker_refused", err.Error())
+			if len(done) > 0 {
+				msg += " " + s.tr.T("approve.partly_done", strings.Join(done, ", "))
+			}
+			replyError(w, http.StatusConflict, msg)
+			return
+		}
+		log.Printf("web: %s answered request %s for %s, with a passkey (granted %v, kept %v)", emailOf(r), pt.Request, a.Duration, pt.Grants, pt.Keep)
 		for _, c := range p.Credentials {
-			if !slices.Contains(a.Only, c) {
+			switch {
+			case slices.Contains(pt.Keep, c):
+				kept = append(kept, c)
+			case pt.Grants && (len(pt.Only) == 0 || slices.Contains(pt.Only, c)):
+				granted = append(granted, c)
+			default:
 				refused = append(refused, c)
 			}
 		}
-		notice += s.endCooldown(r, p, refused, "approve.no_cooldown_told", "approve.no_cooldown")
+		done = append(done, pt.Request)
+	}
+	kept = append(kept, a.Untouched...)
+	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(first, granted) + "."
+	if len(kept) > 0 {
+		notice += " " + s.tr.T("request.kept", strings.Join(kept, ", "))
+	}
+	if a.NoCooldown && len(refused) > 0 {
+		notice += s.endCooldown(r, first, refused, "approve.no_cooldown_told", "approve.no_cooldown")
 	}
 	reply(w, map[string]string{"notice": notice})
 }

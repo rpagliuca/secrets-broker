@@ -29,7 +29,7 @@
 {{range .Requests}}
 <a class="card pending summary-card{{if .High}} high{{end}}" href="/request/{{.ID}}">
   <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
-  <p class="muted">{{.Session}} · {{t "home.ago" .Ago}}</p>
+  <p class="muted">{{.Session}} · {{t "home.ago" .Ago}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
   <p class="counts">
     {{if eq (len .Credentials) 1}}{{t "home.one_secret"}}{{else}}{{t "home.n_secrets" (len .Credentials)}}{{end}}
     {{if .Highs}}<span class="risk high">{{t "home.n_high" .Highs}}</span>{{end}}

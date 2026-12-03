@@ -144,45 +144,66 @@
   const approve = document.getElementById("approve");
   if (approve) {
     const durations = [...document.querySelectorAll("button.duration")];
-    // A request with several credentials has a "grant" box for each: an
-    // unchecked one is refused, and its one-time code is not asked for.
-    const boxes = [...document.querySelectorAll("input.grant")];
-    const checked = () => boxes.filter((c) => c.checked).map((c) => c.dataset.credential);
+    // With several credentials (one or more requests of the same client),
+    // each has three choices: grant, keep open (stays waiting, unanswered)
+    // or deny. Only a granted one asks for its one-time code.
+    const radios = [...document.querySelectorAll("input.choice")];
+    const credentials = [...new Set(radios.map((r) => r.dataset.credential))];
+    const choiceOf = (c) => (radios.find((r) => r.dataset.credential === c && r.checked) || {}).value || "grant";
+    const marked = (v) => credentials.filter((c) => choiceOf(c) === v);
     const why = document.getElementById("why");
-    // Each prefix group has a box too: it checks or unchecks every
-    // credential under the prefix, nested groups included, and shows
-    // whether all, none or some of them are checked.
-    const groups = [...document.querySelectorAll("input.grant-group")];
-    const under = (g) => [...g.closest(".prefix-group").querySelectorAll(".prefix-body input.grant")];
+    const denyButton = document.getElementById("deny-button");
+    const denyForm = document.getElementById("deny");
+    const ids = denyForm ? [...denyForm.querySelectorAll("input[name=id]")].map((i) => i.value) : [];
+    // Each prefix group sets every credential under it, nested groups
+    // included, and shows the choice they share, or none when they differ.
+    const groups = [...document.querySelectorAll(".group-choice")];
+    const under = (g) => [...g.closest(".prefix-group").querySelectorAll(".prefix-body input.choice")];
     groups.forEach((g) =>
-      g.addEventListener("change", () => {
-        under(g).forEach((c) => (c.checked = g.checked));
-        update();
-      }),
+      g.querySelectorAll("button[data-set]").forEach((b) =>
+        b.addEventListener("click", () => {
+          under(g).forEach((r) => (r.checked = r.value === b.dataset.set));
+          update();
+        }),
+      ),
     );
     const update = () => {
-      boxes.forEach((c) => {
-        const card = c.closest(".req-secret");
-        card.classList.toggle("left-out", !c.checked);
-        card.querySelectorAll("input.code").forEach((i) => (i.disabled = !c.checked));
+      document.querySelectorAll(".req-secret").forEach((card) => {
+        const r = card.querySelector("input.choice");
+        const v = r ? choiceOf(r.dataset.credential) : "grant";
+        card.classList.toggle("left-out", v === "deny");
+        card.classList.toggle("kept", v === "keep");
+        card.querySelectorAll("input.code").forEach((i) => (i.disabled = v !== "grant"));
       });
       groups.forEach((g) => {
-        const n = under(g).filter((c) => c.checked).length;
-        g.checked = n === under(g).length;
-        g.indeterminate = n > 0 && n < under(g).length;
-        // Some checked, some not: the group's box is greyed out.
-        g.closest("label").classList.toggle("partial", g.indeterminate);
+        const values = new Set(under(g).filter((r) => r.checked).map((r) => r.value));
+        const same = values.size === 1 ? [...values][0] : "";
+        g.querySelectorAll("button[data-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.set === same)));
+        // Mixed: the group's choice is greyed out.
+        g.classList.toggle("partial", !same);
       });
+      const total = credentials.length;
+      const n = total ? marked("grant").length : 1;
+      const kept = marked("keep").length;
+      const refused = marked("deny").length;
+      if (denyButton) {
+        denyButton.disabled = total > 0 && kept === total;
+        denyButton.textContent =
+          total > 0 && kept === total
+            ? text("allKept")
+            : kept
+              ? text("denySome").replace("%d", total - kept).replace("%d", kept)
+              : text("denyLabel");
+      }
       const label = approve.dataset.label;
-      const n = checked().length;
-      // A refusal text with nothing unchecked means a refusal: "Approve"
-      // is locked so it is not tapped by mistake. With something unchecked
-      // the text is for what is left out.
-      const refusing = why && why.value.trim() && (!boxes.length || n === boxes.length);
+      // A refusal text with nothing to deny means a refusal: "Approve" is
+      // locked so it is not tapped by mistake. With something marked deny
+      // the text is for those.
+      const refusing = why && why.value.trim() && refused === 0 && kept === 0;
       if (refusing) {
         approve.textContent = text("hasWhy");
         approve.disabled = true;
-      } else if (boxes.length && n === 0) {
+      } else if (n === 0) {
         approve.textContent = text("markOne");
         approve.disabled = true;
       } else if (!label) {
@@ -190,14 +211,26 @@
         approve.disabled = true;
       } else {
         approve.textContent =
-          boxes.length && n < boxes.length
-            ? text("approveSome").replace("%d", n).replace("%d", boxes.length).replace("%s", label)
+          total && n < total
+            ? text("approveSome").replace("%d", n).replace("%d", total).replace("%s", label)
             : text("approveLabel").replace("%s", label);
         approve.disabled = false;
       }
     };
-    boxes.forEach((c) => c.addEventListener("change", update));
+    radios.forEach((r) => r.addEventListener("change", update));
     if (why) why.addEventListener("input", update);
+    // Denying leaves the credentials kept open waiting.
+    if (denyForm)
+      denyForm.addEventListener("submit", () => {
+        denyForm.querySelectorAll("input[name=keep]").forEach((i) => i.remove());
+        marked("keep").forEach((c) => {
+          const i = document.createElement("input");
+          i.type = "hidden";
+          i.name = "keep";
+          i.value = c;
+          denyForm.append(i);
+        });
+      });
     const choose = (button) => {
       durations.forEach((b) => b.classList.toggle("chosen", b === button));
       approve.dataset.seconds = button.dataset.seconds;
@@ -219,15 +252,18 @@
         document.querySelectorAll("input.code").forEach((i) => {
           if (!i.disabled) codes[i.dataset.credential] = i.value.trim();
         });
-        const body = { request: approve.dataset.request, seconds: Number(approve.dataset.seconds), codes };
-        // The list goes only when something was left out.
-        if (boxes.length && checked().length < boxes.length) {
-          body.only = checked();
-          // The refusal text is for those left out.
-          if (why && why.value.trim()) body.why = why.value.trim();
-          // Unchecked "keep in cooldown": those left out may be asked again.
-          const quarantine = document.getElementById("quarantine");
-          if (quarantine && !quarantine.checked) body.no_cooldown = true;
+        const body = { request: approve.dataset.request, requests: ids, seconds: Number(approve.dataset.seconds), codes };
+        // The lists go only when not everything is granted.
+        if (credentials.length && marked("grant").length < credentials.length) {
+          body.only = marked("grant");
+          body.keep = marked("keep");
+          if (marked("deny").length) {
+            // The refusal text is for those denied.
+            if (why && why.value.trim()) body.why = why.value.trim();
+            // Unchecked "keep in cooldown": those denied may be asked again.
+            const quarantine = document.getElementById("quarantine");
+            if (quarantine && !quarantine.checked) body.no_cooldown = true;
+          }
         }
         const begin = await call("/approve/begin", body);
         const signature = await sign(begin.options);
