@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -547,4 +548,87 @@ func TestReleasedRefusalIsToldOnce(t *testing.T) {
 		t.Fatalf("using it: %v", err)
 	}
 	requestID(t, g.Authorize(a, "three", nil))
+}
+
+// An approver may answer part of a request and keep the rest waiting: the
+// kept credentials stay in the same request, neither granted nor refused,
+// and the client goes on waiting for them, without being told the refusal
+// of the rest until then.
+func TestKeepPartOfARequestWaiting(t *testing.T) {
+	g, _, _, _ := newTestGrants()
+	var unlocked []string
+	g.CodeHooks(func(c string) bool { return c == "b" || c == "c" },
+		func(p Principal, c, code string, d time.Duration) (time.Time, error) {
+			unlocked = append(unlocked, c+"="+code)
+			return time.Time{}, nil
+		})
+	a := Principal{ID: "agent-a"}
+	all := []string{"a", "b", "c", "d"}
+	id, err := g.Request(a, all, nil, 0, map[string]string{"c": "the reason of c"})
+	if err != nil || id == "" {
+		t.Fatalf("request: %q, %v", id, err)
+	}
+	if err := g.DecideKeep(id, time.Hour, "test", nil, nil, all, ""); err == nil || !strings.Contains(err.Error(), "decides nothing") {
+		t.Fatalf("keeping everything: %v", err)
+	}
+	if err := g.DecideKeep(id, time.Hour, "test", nil, []string{"a"}, []string{"a"}, ""); err == nil || !strings.Contains(err.Error(), "granted and kept") {
+		t.Fatalf("granted and kept: %v", err)
+	}
+	// b granted with its code, d refused, a and c kept: c's code is not
+	// asked for yet.
+	if err := g.DecideKeep(id, time.Hour, "test", map[string]string{"b": "111111"}, []string{"b"}, []string{"a", "c"}, "not d"); err != nil {
+		t.Fatal(err)
+	}
+	if !g.Granted("agent-a", "b") || g.Granted("agent-a", "a") || g.Granted("agent-a", "d") {
+		t.Fatal("want only b granted")
+	}
+	p := g.Pending()
+	if len(p) != 1 || p[0].ID != id || !slices.Equal(p[0].Credentials, []string{"a", "c"}) ||
+		!slices.Equal(p[0].NeedsCode, []string{"c"}) || p[0].Reasons["c"] != "the reason of c" || p[0].Credential != "a" {
+		t.Fatalf("what is left waiting: %+v", p)
+	}
+	// The client asking again keeps waiting: no new request, no refusal yet.
+	if id2, err := g.Request(a, all, nil, 0, nil); id2 != "" || err != nil {
+		t.Fatalf("asking again while part waits: %q, %v", id2, err)
+	}
+	// Refusing what is left, keeping a: then refusing a ends the request.
+	if err := g.DecideKeep(id, 0, "test", nil, nil, []string{"a"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if p := g.Pending(); len(p) != 1 || !slices.Equal(p[0].Credentials, []string{"a"}) {
+		t.Fatalf("after refusing c: %+v", p)
+	}
+	if err := g.Decide(id, time.Hour, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Pending()) != 0 || !g.Granted("agent-a", "a") {
+		t.Fatal("a not granted at the end")
+	}
+	if !slices.Equal(unlocked, []string{"b=111111"}) {
+		t.Fatalf("codes used: %v", unlocked)
+	}
+	// Now nothing waits: the refusal of c and d is told.
+	var ae *ApprovalError
+	if _, err := g.Request(a, all, nil, 0, nil); !errors.As(err, &ae) || ae.Refusal != "not d" {
+		t.Fatalf("the refusal is not told at the end: %v", err)
+	}
+}
+
+func TestControlKeepsPartWaiting(t *testing.T) {
+	g, _, _, _ := newTestGrants()
+	a := Principal{ID: "agent-a"}
+	id, _ := g.Request(a, []string{"a", "b", "c"}, nil, 0, nil)
+	c := &Control{Grants: g}
+	if out, err := c.run(strings.Fields("approve "+id+" 1h -only a -keep b,c"), nil); err != nil || out != "ok: granted for 1h0m0s; kept waiting: b,c" {
+		t.Fatalf("approve: %q, %v", out, err)
+	}
+	if out, err := c.run(strings.Fields("deny "+id+" -keep c not now"), nil); err != nil || out != "ok: refused; kept waiting: c" {
+		t.Fatalf("deny: %q, %v", out, err)
+	}
+	if p := g.Pending(); len(p) != 1 || !slices.Equal(p[0].Credentials, []string{"c"}) || !g.Granted("agent-a", "a") {
+		t.Fatalf("pending: %+v", p)
+	}
+	if b := g.Blocked(); len(b) != 1 || b[0].Credential != "b" {
+		t.Fatalf("blocked: %+v", b)
+	}
 }

@@ -44,8 +44,9 @@ func ListenControl(path string) (net.Listener, error) {
 //	seal                       forget the key and every secret
 //	status                     sealed or not
 //	pending                    requests waiting for approval
-//	approve ID DURATION        grant a request, e.g. "approve 3f9a1c22 1h"
-//	deny ID                    refuse a request
+//	approve ID DURATION        grant a request, e.g. "approve 3f9a1c22 1h";
+//	                           -only A,B grants part, -keep C leaves C waiting
+//	deny ID                    refuse a request; -keep C leaves C waiting
 //	grants                     grants in force
 //	revoke PRINCIPAL|all       end grants before they expire
 //	release PRINCIPAL NAME...  end the cooldown of credentials just refused,
@@ -157,12 +158,17 @@ func (c *Control) run(args []string, rest io.Reader) (string, error) {
 		if i := slices.Index(rest, "-why"); i >= 0 {
 			why, rest = strings.Join(rest[i+1:], " "), rest[:i]
 		}
-		var only []string
-		if len(rest) > 0 && rest[0] == "-only" {
+		var only, keep []string
+		for len(rest) > 0 && (rest[0] == "-only" || rest[0] == "-keep") {
 			if len(rest) < 2 || rest[1] == "" {
-				return "", errors.New("-only takes the names to grant, separated by commas")
+				return "", errors.New(rest[0] + " takes names separated by commas")
 			}
-			only, rest = strings.Split(rest[1], ","), rest[2:]
+			if rest[0] == "-only" {
+				only = strings.Split(rest[1], ",")
+			} else {
+				keep = strings.Split(rest[1], ",")
+			}
+			rest = rest[2:]
 		}
 		var codes map[string]string
 		for _, a := range rest {
@@ -175,17 +181,29 @@ func (c *Control) run(args []string, rest io.Reader) (string, error) {
 			}
 			codes[name] = code
 		}
-		if err := c.Grants.DecideWhy(args[0], d, "control socket", codes, only, why); err != nil {
+		if err := c.Grants.DecideKeep(args[0], d, "control socket", codes, only, keep, why); err != nil {
 			return "", err
+		}
+		if len(keep) > 0 {
+			return fmt.Sprintf("ok: granted for %s; kept waiting: %s", d, strings.Join(keep, ",")), nil
 		}
 		if len(only) > 0 {
 			return fmt.Sprintf("ok: granted %s for %s; the rest of the request was refused", strings.Join(only, ","), d), nil
 		}
 		return "ok: granted for " + d.String(), nil
 	case cmd == "deny" && len(args) >= 1:
-		// Anything after the id is what the client is told.
-		if err := c.Grants.DecideWhy(args[0], 0, "control socket", nil, nil, strings.Join(args[1:], " ")); err != nil {
+		// "-keep NAME,NAME" right after the id leaves those waiting.
+		// Anything after is what the client is told.
+		rest := args[1:]
+		var keep []string
+		if len(rest) >= 2 && rest[0] == "-keep" {
+			keep, rest = strings.Split(rest[1], ","), rest[2:]
+		}
+		if err := c.Grants.DecideKeep(args[0], 0, "control socket", nil, nil, keep, strings.Join(rest, " ")); err != nil {
 			return "", err
+		}
+		if len(keep) > 0 {
+			return "ok: refused; kept waiting: " + strings.Join(keep, ","), nil
 		}
 		return "ok: refused", nil
 	case cmd == "blocked" && len(args) == 0:
