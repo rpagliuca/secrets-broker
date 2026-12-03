@@ -1,11 +1,11 @@
 :root {
   --bg: #f4f4f1; --card: #ffffff; --text: #1c1c1a; --muted: #66665f; --border: #d9d9d2;
-  --action: #1f5fbf; --action-text: #ffffff; --danger: #b3261e; --ok: #1e7a3c; --pending: #8a5a00; --write: #6b2fb3;
+  --action: #1f5fbf; --action-text: #ffffff; --danger: #b3261e; --ok: #1e7a3c; --pending: #8a5a00; --write: #6b2fb3; --read: #0b6e79;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #131312; --card: #1e1e1c; --text: #ecece6; --muted: #a3a39a; --border: #34342f;
-    --action: #6ea4f4; --action-text: #0b1830; --danger: #f2867d; --ok: #6fcf8f; --pending: #e0b060; --write: #c7a3f7;
+    --action: #6ea4f4; --action-text: #0b1830; --danger: #f2867d; --ok: #6fcf8f; --pending: #e0b060; --write: #c7a3f7; --read: #7cd0d8;
   }
 }
 * { box-sizing: border-box; }
@@ -87,14 +87,15 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .req-secret { background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
 .req-secret.high { border-top-color: var(--danger); }
 .req-secret.medium { border-top-color: var(--pending); }
-/* Write and read must not be confused, apart from the risk colour: a write
-   card has a thick purple edge on the left and a tinted background; a read
-   card stays plain, with a dashed outline on its tag. */
-.req-secret.write { border-left: 6px solid var(--write); background: color-mix(in srgb, var(--write) 6%, var(--card)); }
+/* Write and read must not be confused, apart from the risk colour: each
+   has its own background tint, and a write card also a thick purple edge on
+   the left. */
+.req-secret.write { border-left: 6px solid var(--write); background: color-mix(in srgb, var(--write) 16%, var(--card)); }
+.req-secret.read { background: color-mix(in srgb, var(--read) 9%, var(--card)); }
 .badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .access { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
 .access.write { background: var(--write); color: var(--card); border: 1px solid var(--write); }
-.access.read { color: var(--muted); border: 1px dashed var(--muted); }
+.access.read { color: var(--read); border: 1px dashed var(--read); }
 .risk-line { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
 /* The choice of each credential: grant, keep open or deny, as one
    segmented control; the group's sets all under it. */
