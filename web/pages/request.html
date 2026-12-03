@@ -3,13 +3,13 @@
 <article class="focus">
   <header class="who">
     <h2>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h2>
-    <p class="muted">{{.Session}} · {{t "request.asked_ago" .Ago}}</p>
+    <p class="muted">{{.Session}} · {{t "request.asked_ago" .Ago}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
   </header>
 
   {{$many := gt (len .Credentials) 1}}
   {{range .Rows}}{{if .Open}}
   <section class="prefix-group">
-  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="prefix-text"><span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></span>{{if and $many $.HasPasskey}}<label class="grant group-grant"><input type="checkbox" class="grant-group" checked> {{t "request.grant"}}</label>{{end}}</header>
+  <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="prefix-text"><span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></span>{{if and $many $.HasPasskey}}<span class="choice group-choice" role="group"><button type="button" data-set="grant" aria-pressed="true">{{t "request.grant"}}</button><button type="button" data-set="keep" aria-pressed="false">{{t "request.keep"}}</button><button type="button" data-set="deny" aria-pressed="false">{{t "request.refuse"}}</button></span>{{end}}</header>
   <div class="prefix-body">
   {{else if .Close}}
   </div>
@@ -17,7 +17,7 @@
   {{else}}{{$from := .From}}{{with .Cred}}
   <section class="req-secret {{.Badge.Risk}} {{.Badge.Access}}">
     <p class="risk-line"><span class="badges"><span class="access {{.Badge.Access}}">{{if eq .Badge.Access "read"}}👁{{else}}✎{{end}} {{.Badge.AccessLabel}}</span> <span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span></span>{{if and $many $.HasPasskey}}
-      <label class="grant"><input type="checkbox" class="grant" data-credential="{{.Badge.Name}}" checked> {{t "request.grant"}}</label>{{end}}</p>
+      <span class="choice" role="radiogroup" aria-label="{{.Badge.Name}}"><label data-v="grant"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="grant" data-credential="{{.Badge.Name}}" checked>{{t "request.grant"}}</label><label data-v="keep"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="keep" data-credential="{{.Badge.Name}}">{{t "request.keep"}}</label><label data-v="deny"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="deny" data-credential="{{.Badge.Name}}">{{t "request.refuse"}}</label></span>{{end}}</p>
     <p class="secret-name" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}</p>
     <div class="block why-block">
       <span class="label">{{t "request.reason"}}</span>
@@ -58,7 +58,7 @@
     <label class="quarantine"><input type="hidden" name="quarantine" value="0" form="deny"><input type="checkbox" id="quarantine" name="quarantine" value="1" form="deny" checked> {{t "request.quarantine"}}</label>
     <div class="actions">
       {{if $.HasPasskey}}<button type="button" id="approve" class="approve" data-request="{{.ID}}" disabled>{{t "approve.choose_duration"}}</button>{{end}}
-      <form id="deny" method="post" action="/deny"><input type="hidden" name="id" value="{{.ID}}"><button class="deny">{{t "request.deny"}}</button></form>
+      <form id="deny" method="post" action="/deny">{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}<button class="deny" id="deny-button">{{t "request.deny"}}</button></form>
     </div>
   </section>
 </article>
