@@ -291,7 +291,7 @@ func (s *Server) unlockWithCode(p Principal, credential, code string, d time.Dur
 func (s *Server) forget() {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.awsCache, s.oauthCache, s.cfCache, s.formCache = nil, nil, nil, nil
+	s.awsCache, s.oauthCache, s.cfCache, s.formCache, s.yesCache = nil, nil, nil, nil, nil
 }
 
 var (
