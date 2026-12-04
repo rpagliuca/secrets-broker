@@ -134,13 +134,14 @@ Unknown fields are rejected.
 | `credentials[].name` | Name in the audit log, and the secret name unless `secret` is set |
 | `credentials[].hosts` | Exact, lower-case host names; no wildcard, no port |
 | `credentials[].groups` | Client groups allowed to use the credential |
-| `credentials[].scheme` | `bearer`, `basic` with `username`, `oauth2` with `token_url`, `github_app` with `github_app`, `cloudflare_token` with `cloudflare`, or `form_login` with `username` and `form_login` |
+| `credentials[].scheme` | `bearer`, `basic` with `username`, `oauth2` with `token_url`, `github_app` with `github_app`, `cloudflare_token` with `cloudflare`, `form_login` with `username` and `form_login`, or `yes_security` with `username` and `yes_security` |
 | `credentials[].methods` | Optional list of allowed HTTP methods |
 | `credentials[].upstream` | Optional. Where the requests really go, as `http://host:port` or `https://host:port`, instead of `https://<host>`: a service on another port, or without TLS on a private network that is already encrypted. The client still talks HTTPS to the broker under the single name in `hosts`. With `http://` the credential crosses that network in clear text |
 | `credentials[].token_url` | For scheme `oauth2` (see "OAuth") |
 | `credentials[].github_app` | For scheme `github_app` (see "GitHub App") |
 | `credentials[].cloudflare` | For scheme `cloudflare_token` (see "Cloudflare tokens issued per client") |
 | `credentials[].form_login` | For scheme `form_login` (see "Sites with a login form") |
+| `credentials[].yes_security` | For scheme `yes_security` (see "Platforms that sign in through a security service") |
 | `credentials[].scopes` | Optional. Narrower names, each allowing some methods on some paths (see "Scopes") |
 | `credentials[].default` | The one used when several credentials serve a host and the client names none |
 | `services` | Optional. Clients without a person, each with a fixed list (see "Services") |
@@ -871,3 +872,43 @@ logs in again on the next request, so the client retries once. A session is
 used for at most `max_age` (default 4h). The form fields go as
 `application/x-www-form-urlencoded`; a form with a CSRF token is not
 supported.
+
+## Platforms that sign in through a security service
+
+Some platforms sign their users in through a separate security service and
+take the resulting JWT in an `AUTH_TOKEN` header, with the credentials of the
+token repeated in `SECURITY_TOKEN_*` headers. The sign-in has two steps: `POST
+/login` with the e-mail and password returns a first token and the list of
+credentials the user may take (user, organization, application system), and
+`POST /upgrade-token-with-credentials` turns it into a token for one of them.
+With scheme `yes_security` the secret is the password and the broker does
+both steps itself, keeps the token until five minutes before it expires, and
+writes the headers on each request of a client that holds a grant. Whatever
+the client sends under those names (and `OVERRIDE_ACS`, a bypass header of
+the platform) is dropped. A 401 from the platform drops the token, so that
+the next request signs in again; a token signed in less than a minute ago is
+kept, since the platform also answers 401 for lack of a right.
+
+```json
+{
+  "name": "platform-homologation",
+  "hosts": ["api.homologation.example.com"],
+  "groups": ["agents"],
+  "scheme": "yes_security",
+  "username": "someone@example.com",
+  "yes_security": {
+    "login_url": "https://security.homologation.example.com/login",
+    "upgrade_url": "https://security.homologation.example.com/upgrade-token-with-credentials",
+    "user": "ADMIN",
+    "organization": "ORG",
+    "applicationsystem": "APP"
+  }
+}
+```
+
+`user`, `organization` and `applicationsystem` match the SID or the
+description of an entry of the list, case ignored; when nothing matches, the
+error lists what was offered. The security service is never one of the
+credential's `hosts`: a client reaches only the API, so it cannot ask the
+security service for a token of its own. The secret must be bound to the
+security service's host as well as to the API hosts.

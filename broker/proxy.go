@@ -36,6 +36,7 @@ type Server struct {
 	oauthCache map[string]oauthToken
 	cfCache    map[string]issuedToken // by client and credential
 	formCache  map[string]formSession // by credential
+	yesCache   map[string]yesSession  // by credential
 	// formLoginMu keeps logins through a form one at a time.
 	formLoginMu sync.Mutex
 	issueMu     sync.Mutex // one token creation at a time
@@ -277,10 +278,14 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 	}
 	ev.Scope = scope
 	var authz, cookie string
+	var yes yesSession
 	var needles [][]byte
-	if cred.Scheme == "form_login" {
+	switch cred.Scheme {
+	case "form_login":
 		cookie, needles, err = s.formCookie(r.Context(), cred, secret)
-	} else {
+	case "yes_security":
+		yes, needles, err = s.yesToken(r.Context(), cred, secret)
+	default:
 		authz, needles, err = s.authorizationFor(r.Context(), p, cred, secret, host)
 	}
 	if err != nil {
@@ -306,10 +311,13 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 			pr.Out.Header.Del("Accept-Encoding")
 			// The only place the secret is ever written. Whatever the
 			// client sent as Authorization is discarded.
-			if cred.Scheme == "form_login" {
+			switch cred.Scheme {
+			case "form_login":
 				pr.Out.Header.Del("Authorization")
 				pr.Out.Header.Set("Cookie", withSessionCookie(pr.Out.Header, cred.FormLogin.Cookie, cookie))
-			} else {
+			case "yes_security":
+				setYESHeaders(pr.Out.Header, yes)
+			default:
 				pr.Out.Header.Set("Authorization", authz)
 			}
 		},
@@ -322,6 +330,10 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 			}
 			if cred.Scheme == "form_login" {
 				s.formResponse(cred, resp)
+			}
+			if cred.Scheme == "yes_security" && resp.StatusCode == http.StatusUnauthorized {
+				// The token was refused: the next request signs in again.
+				s.yesDrop(cred)
 			}
 			for _, values := range resp.Header {
 				for _, v := range values {

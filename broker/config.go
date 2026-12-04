@@ -91,6 +91,8 @@ type Credential struct {
 	Cloudflare *CloudflareToken `json:"cloudflare,omitempty"`
 	// FormLogin is the login form of scheme form_login (see FormLogin).
 	FormLogin *FormLogin `json:"form_login,omitempty"`
+	// YESSecurity is the sign-in of scheme yes_security (see YESSecurity).
+	YESSecurity *YESSecurity `json:"yes_security,omitempty"`
 	// Default marks the credential used on a host that several credentials
 	// serve for the same group, when the client does not name one. The
 	// client names a credential as the user name of the proxy
@@ -269,8 +271,15 @@ func (c *Config) Validate() error {
 			if err := cr.validateFormLogin(); err != nil {
 				return err
 			}
+		case "yes_security":
+			if err := cr.validateYESSecurity(); err != nil {
+				return err
+			}
 		default:
-			return fmt.Errorf("credential %q: scheme must be bearer, basic, oauth2, github_app, cloudflare_token or form_login", cr.Name)
+			return fmt.Errorf("credential %q: scheme must be bearer, basic, oauth2, github_app, cloudflare_token, form_login or yes_security", cr.Name)
+		}
+		if cr.Scheme != "yes_security" && cr.YESSecurity != nil {
+			return fmt.Errorf("credential %q: yes_security is only used with scheme yes_security", cr.Name)
 		}
 		if cr.Scheme != "form_login" && cr.FormLogin != nil {
 			return fmt.Errorf("credential %q: form_login is only used with scheme form_login", cr.Name)
