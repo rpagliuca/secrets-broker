@@ -206,6 +206,9 @@ func configHosts(path, name string) ([]string, error) {
 			Name, Secret string
 			Hosts        []string
 			TokenURL     string `json:"token_url"`
+			YESSecurity  struct {
+				LoginURL string `json:"login_url"`
+			} `json:"yes_security"`
 		}
 		SSH struct {
 			Targets []struct{ Name, Secret, Address string }
@@ -236,6 +239,9 @@ func configHosts(path, name string) ([]string, error) {
 	}
 	for _, cr := range c.Credentials {
 		add(cr.Secret, cr.Name, cr.Hosts...)
+		if u, err := url.Parse(cr.YESSecurity.LoginURL); err == nil && u.Hostname() != "" {
+			add(cr.Secret, cr.Name, u.Hostname())
+		}
 		if u, err := url.Parse(cr.TokenURL); err == nil && u.Hostname() != "" {
 			add(cr.Secret, cr.Name, u.Hostname())
 		}
