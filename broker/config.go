@@ -275,6 +275,9 @@ func (c *Config) Validate() error {
 			if err := cr.validateYESSecurity(); err != nil {
 				return err
 			}
+			if cr.YESSecurity.MFA && c.Approval == nil {
+				return fmt.Errorf("credential %q: yes_security with mfa needs approval, which is where the one-time code is typed", cr.Name)
+			}
 		default:
 			return fmt.Errorf("credential %q: scheme must be bearer, basic, oauth2, github_app, cloudflare_token, form_login or yes_security", cr.Name)
 		}

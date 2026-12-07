@@ -224,6 +224,10 @@ func (s *Server) needsCode(credential string) bool {
 		// the code typed at the approval.
 		return true
 	}
+	if cfg.yesWithCode(credential) != nil {
+		// The sign-in takes the code of the user's authenticator app.
+		return true
+	}
 	for i := range cfg.AWS {
 		if cfg.AWS[i].grantName() == credential {
 			return cfg.AWS[i].MFASerial != ""
@@ -237,6 +241,9 @@ func (s *Server) needsCode(credential string) bool {
 // client. It returns when the session ends: the grant must not outlive it.
 func (s *Server) unlockWithCode(p Principal, credential, code string, d time.Duration) (time.Time, error) {
 	cfg, _ := s.state()
+	if cred := cfg.yesWithCode(credential); cred != nil {
+		return s.yesUnlock(p, cred, code)
+	}
 	var acct *AWSAccount
 	for i := range cfg.AWS {
 		if cfg.AWS[i].grantName() == credential {

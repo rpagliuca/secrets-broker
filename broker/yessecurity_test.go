@@ -24,6 +24,7 @@ type yesPlatform struct {
 	logins   int
 	upgrades int
 	exp      int64
+	mfa      string // the one-time code the sign-in requires, when set
 	valid    map[string]bool
 	seen     []http.Header // headers of the platform requests
 }
@@ -46,6 +47,11 @@ func (p *yesPlatform) handler(w http.ResponseWriter, r *http.Request) {
 			if body["email"] != "rafael@example.com" || body["password"] != secretValue {
 				w.WriteHeader(http.StatusUnauthorized)
 				io.WriteString(w, `{"success":false,"message":"wrong password `+fmt.Sprint(body["password"])+`"}`)
+				return
+			}
+			if p.mfa != "" && body["mfa_code"] != p.mfa {
+				w.WriteHeader(http.StatusUnauthorized)
+				io.WriteString(w, `{"success":false,"message":"mfa_required"}`)
 				return
 			}
 			p.logins++
@@ -262,5 +268,72 @@ func TestYESSecurityConfig(t *testing.T) {
 		if err := (&Config{Credentials: []Credential{c}}).Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestYESSecurityWithMFASignsInOnlyWithTheTypedCode(t *testing.T) {
+	p := &yesPlatform{valid: map[string]bool{}, exp: time.Now().Add(2 * time.Hour).Unix(), mfa: "123456"}
+	h := newYESHarness(t, p)
+	withMFA := yesCred()
+	withMFA.YESSecurity.MFA = true
+	if err := h.srv.SetConfig(&Config{Credentials: []Credential{withMFA}, Approval: &Approval{Durations: []Duration{Duration(time.Hour)}}}); err != nil {
+		t.Fatal(err)
+	}
+	c := h.client("token-a")
+
+	if !h.srv.needsCode("svc") {
+		t.Fatal("a yes_security credential with mfa must ask the approver for the code")
+	}
+	// Without a code typed at the approval, the broker never signs in on
+	// its own.
+	if code, body := h.yesGet(c, "/objects", nil); code != http.StatusBadGateway || !strings.Contains(body, "ask again") {
+		t.Fatalf("without the code: %d %q", code, body)
+	}
+	if p.logins != 0 {
+		t.Fatalf("signed in without the code: %d", p.logins)
+	}
+
+	cfg, _ := h.srv.state()
+	cred := cfg.Credentials[0]
+	if _, err := h.srv.unlockWithCode(Principal{ID: "agent-a", Groups: []string{"team-a"}}, "svc", "12345", time.Hour); err == nil {
+		t.Fatal("a code that is not 6 digits must be refused")
+	}
+	if _, err := h.srv.unlockWithCode(Principal{ID: "agent-a", Groups: []string{"team-a"}}, "svc", "654321", time.Hour); err == nil {
+		t.Fatal("a wrong code must leave the request waiting")
+	}
+	until, err := h.srv.unlockWithCode(Principal{ID: "agent-a", Groups: []string{"team-a"}}, "svc", "123456", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Unix(p.exp, 0).Add(-yesMargin); !until.Equal(want) {
+		t.Fatalf("the grant must end with the token: %v, want %v", until, want)
+	}
+	if code, body := h.yesGet(c, "/objects", nil); code != http.StatusOK || body != "objects" {
+		t.Fatalf("with the token opened by the code: %d %q", code, body)
+	}
+	// A 401 does not drop it: the broker could not open another.
+	h.yesGet(c, "/revoke", nil)
+	if _, ok := h.srv.yesCached(yesKey(Principal{ID: "agent-a"}, &cred), &cred); !ok {
+		t.Fatal("the token opened with the code was dropped")
+	}
+	// Another client does not ride on it.
+	if _, ok := h.srv.yesCached(yesKey(Principal{ID: "agent-b"}, &cred), &cred); ok {
+		t.Fatal("the token of one client served another")
+	}
+	if p.logins != 1 {
+		t.Fatalf("logins = %d, want 1", p.logins)
+	}
+}
+
+func TestYESSecurityMFANeedsApprovalAndNoScopes(t *testing.T) {
+	cred := yesCred()
+	cred.YESSecurity.MFA = true
+	cfg := &Config{Credentials: []Credential{cred}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "needs approval") {
+		t.Fatalf("without approval: %v", err)
+	}
+	cred.Scopes = []Scope{{Name: "read"}}
+	if err := cred.validateYESSecurity(); err == nil || !strings.Contains(err.Error(), "no scopes") {
+		t.Fatalf("with scopes: %v", err)
 	}
 }
