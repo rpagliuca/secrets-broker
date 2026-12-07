@@ -284,7 +284,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 	case "form_login":
 		cookie, needles, err = s.formCookie(r.Context(), cred, secret)
 	case "yes_security":
-		yes, needles, err = s.yesToken(r.Context(), cred, secret)
+		yes, needles, err = s.yesToken(r.Context(), p, cred, secret)
 	default:
 		authz, needles, err = s.authorizationFor(r.Context(), p, cred, secret, host)
 	}
@@ -333,7 +333,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, token, host str
 			}
 			if cred.Scheme == "yes_security" && resp.StatusCode == http.StatusUnauthorized {
 				// The token was refused: the next request signs in again.
-				s.yesDrop(cred)
+				s.yesDrop(p, cred)
 			}
 			for _, values := range resp.Header {
 				for _, v := range values {

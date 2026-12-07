@@ -912,3 +912,12 @@ error lists what was offered. The security service is never one of the
 credential's `hosts`: a client reaches only the API, so it cannot ask the
 security service for a token of its own. The secret must be bound to the
 security service's host as well as to the API hosts.
+
+A user with a second factor needs `"mfa": true` in `yes_security`: the
+sign-in then also takes the six-digit code of the user's authenticator app
+(`mfa_code`). Like an AWS account with `mfa_serial`, the request is granted
+only with the code typed by the approver, and the broker signs in at that
+moment. It cannot sign in again on its own, so the token is kept for that
+client only, a 401 does not drop it, and the grant ends with it: when it is
+over, the client asks again. Such a credential needs `approval` and takes no
+`scopes`.

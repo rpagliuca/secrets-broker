@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,12 @@ type YESSecurity struct {
 	User              string `json:"user"`
 	Organization      string `json:"organization"`
 	ApplicationSystem string `json:"applicationsystem"`
+	// MFA marks a user with a second factor: the sign-in also takes the
+	// one-time code of the user's authenticator app (mfa_code), typed by
+	// the approver with the approval. The broker cannot sign in again on
+	// its own, so the grant ends with the token it opened, and each client
+	// keeps its own token.
+	MFA bool `json:"mfa,omitempty"`
 }
 
 // yesSession is a token kept for a credential, with what the token says
@@ -104,6 +111,9 @@ func (cr *Credential) validateYESSecurity() error {
 	if slices.Contains(cr.Hosts, login.Host) {
 		return fmt.Errorf("credential %q: the security service %s must not be one of the credential's hosts", cr.Name, login.Host)
 	}
+	if y.MFA && (len(cr.Scopes) > 0 || strings.Contains(cr.Name, "{")) {
+		return fmt.Errorf("credential %q: yes_security with mfa takes no scopes and no {repo} name: the code opens one token for the credential", cr.Name)
+	}
 	return nil
 }
 
@@ -116,51 +126,123 @@ func (y *YESSecurity) loginHost() string {
 // again.
 func (cr *Credential) yesSpec() string {
 	y := cr.YESSecurity
-	return strings.Join([]string{cr.Username, y.LoginURL, y.UpgradeURL, y.User, y.Organization, y.ApplicationSystem}, "\x00")
+	return strings.Join([]string{cr.Username, y.LoginURL, y.UpgradeURL, y.User, y.Organization, y.ApplicationSystem, fmt.Sprint(y.MFA)}, "\x00")
 }
 
-func (s *Server) yesCached(cred *Credential) (yesSession, bool) {
+// yesKey is where the token of a credential is kept: one per credential, or,
+// with mfa, one per client, opened with the code typed for that client.
+func yesKey(p Principal, cred *Credential) string {
+	if cred.YESSecurity.MFA {
+		return p.ID + "\x00" + cred.Name
+	}
+	return cred.Name
+}
+
+func (s *Server) yesCached(key string, cred *Credential) (yesSession, bool) {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	sess, ok := s.yesCache[cred.Name]
+	sess, ok := s.yesCache[key]
 	return sess, ok && sess.spec == cred.yesSpec() && time.Now().Before(sess.until)
 }
 
 // yesToken returns the token of a yes_security credential, signing in when
 // there is none or it is about to expire, and the values that must never
 // come back in a response.
-func (s *Server) yesToken(ctx context.Context, cred *Credential, sec Secret) (yesSession, [][]byte, error) {
+func (s *Server) yesToken(ctx context.Context, p Principal, cred *Credential, sec Secret) (yesSession, [][]byte, error) {
 	needles := [][]byte{sec.Value}
-	if sess, ok := s.yesCached(cred); ok {
+	key := yesKey(p, cred)
+	if sess, ok := s.yesCached(key, cred); ok {
 		return sess, append(needles, []byte(sess.token)), nil
+	}
+	if cred.YESSecurity.MFA {
+		// The token was opened with the one-time code when the request
+		// was approved. The broker cannot open another on its own.
+		if e, ok := s.Approver.(interface {
+			End(principal, credential, why string)
+		}); ok {
+			e.End(p.ID, cred.Name, "the token opened with the one-time code is over")
+		}
+		return yesSession{}, nil, errYESCodeOver
 	}
 	// One sign-in at a time: requests that arrive together share it.
 	s.formLoginMu.Lock()
 	defer s.formLoginMu.Unlock()
-	if sess, ok := s.yesCached(cred); ok {
+	if sess, ok := s.yesCached(key, cred); ok {
 		return sess, append(needles, []byte(sess.token)), nil
 	}
 	if !slices.Contains(sec.Hosts, cred.YESSecurity.loginHost()) {
 		return yesSession{}, nil, errHostNotBound
 	}
-	sess, err := s.yesLogin(ctx, cred, sec)
+	sess, err := s.yesLogin(ctx, cred, sec, "")
 	if err != nil {
 		return yesSession{}, nil, err
 	}
+	s.yesKeep(key, sess)
+	return sess, append(needles, []byte(sess.token)), nil
+}
+
+var errYESCodeOver = errors.New("the token opened with the one-time code is over; ask again")
+
+func (s *Server) yesKeep(key string, sess yesSession) {
 	s.cacheMu.Lock()
 	if s.yesCache == nil {
 		s.yesCache = map[string]yesSession{}
 	}
-	s.yesCache[cred.Name] = sess
+	s.yesCache[key] = sess
 	s.cacheMu.Unlock()
-	return sess, append(needles, []byte(sess.token)), nil
 }
+
+// yesWithCode reports the yes_security credential with mfa that a grant
+// name stands for, or nil.
+func (c *Config) yesWithCode(credential string) *Credential {
+	for i := range c.Credentials {
+		cr := &c.Credentials[i]
+		if cr.Name == credential && cr.Scheme == "yes_security" && cr.YESSecurity != nil && cr.YESSecurity.MFA {
+			return cr
+		}
+	}
+	return nil
+}
+
+// yesUnlock signs in to a yes_security credential with mfa, with the
+// one-time code typed by the approver, and keeps the token for the client.
+// It returns when the token stops being used: the grant must not outlive it.
+func (s *Server) yesUnlock(p Principal, cred *Credential, code string) (time.Time, error) {
+	if !yesCodeRE.MatchString(code) {
+		return time.Time{}, fmt.Errorf("the one-time code for %s must be 6 digits", cred.Name)
+	}
+	sec, err := s.store.Get(cred.secretName())
+	if err == nil && !slices.Contains(sec.Hosts, cred.YESSecurity.loginHost()) {
+		err = errHostNotBound
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s.formLoginMu.Lock()
+	defer s.formLoginMu.Unlock()
+	sess, err := s.yesLogin(ctx, cred, sec, code)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s: %w", cred.Name, err)
+	}
+	s.yesKeep(yesKey(p, cred), sess)
+	return sess.until, nil
+}
+
+var yesCodeRE = regexp.MustCompile(`^[0-9]{6}$`)
 
 // yesDrop forgets the token of a credential after the platform refused it,
 // so that the next request signs in again. The platform also answers 401
 // for lack of a right; a token signed in less than yesRetry ago is kept, so
 // that such answers never turn into one sign-in per request.
-func (s *Server) yesDrop(cred *Credential) {
+//
+// A token opened with a one-time code is kept: the broker could not open
+// another, and the grant ends with it anyway.
+func (s *Server) yesDrop(p Principal, cred *Credential) {
+	if cred.YESSecurity.MFA {
+		return
+	}
 	s.cacheMu.Lock()
 	if sess, ok := s.yesCache[cred.Name]; ok && time.Since(sess.since) >= yesRetry {
 		delete(s.yesCache, cred.Name)
@@ -191,13 +273,17 @@ func yesMatch(want, sid, des string) bool {
 	return strings.EqualFold(want, sid) || strings.EqualFold(want, des)
 }
 
-func (s *Server) yesLogin(ctx context.Context, cred *Credential, sec Secret) (yesSession, error) {
+func (s *Server) yesLogin(ctx context.Context, cred *Credential, sec Secret, code string) (yesSession, error) {
 	y := cred.YESSecurity
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	form := map[string]string{"email": cred.Username, "password": string(sec.Value)}
+	if code != "" {
+		form["mfa_code"] = code
+	}
 	var login yesLoginData
-	if err := s.yesPost(ctx, y.LoginURL, "", map[string]string{"email": cred.Username, "password": string(sec.Value)}, &login); err != nil {
+	if err := s.yesPost(ctx, y.LoginURL, "", form, &login); err != nil {
 		return yesSession{}, fmt.Errorf("sign-in: %w", err)
 	}
 	var chosen *yesChoice
