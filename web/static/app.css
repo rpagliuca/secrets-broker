@@ -84,19 +84,9 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .who h2 { font-size: 1.2rem; margin: 6px 0 0; }
 .who { margin-bottom: 14px; }
 .label { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-.req-secret { background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
-.req-secret.high { border-top-color: var(--danger); }
-.req-secret.medium { border-top-color: var(--pending); }
-/* Write and read must not be confused, apart from the risk colour: each
-   has its own background tint, and a write card also a thick purple edge on
-   the left. */
-.req-secret.write { border-left: 6px solid var(--write); background: color-mix(in srgb, var(--write) 16%, var(--card)); }
-.req-secret.read { background: color-mix(in srgb, var(--read) 9%, var(--card)); }
-.badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .access { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
 .access.write { background: var(--write); color: var(--card); border: 1px solid var(--write); }
 .access.read { color: var(--read); border: 1px dashed var(--read); }
-.risk-line { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; }
 /* The choice of each credential: grant, keep open or deny, as one
    segmented control; the group's sets all under it. */
 .choice { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card); }
@@ -107,16 +97,9 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .choice label[data-v=grant]:has(input:checked), .choice button[data-set=grant][aria-pressed=true] { background: var(--ok); color: var(--card); }
 .choice label[data-v=keep]:has(input:checked), .choice button[data-set=keep][aria-pressed=true] { background: var(--pending); color: var(--card); }
 .choice label[data-v=deny]:has(input:checked), .choice button[data-set=deny][aria-pressed=true] { background: var(--danger); color: var(--card); }
-.group-choice.partial { opacity: .55; }
-.req-secret.kept { border-style: dashed; }
-.req-secret.kept > :not(.risk-line) { opacity: .5; }
-.req-secret.left-out { border-top-color: var(--border); }
-.req-secret.left-out > :not(.risk-line) { opacity: .4; text-decoration: line-through; }
 .secret-name { margin: 0 0 10px; overflow-wrap: anywhere; }
 .secret-name { font-family: ui-monospace, monospace; font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
 .secret-name .slash { color: var(--muted); font-weight: 400; }
-/* The parts of the name the enclosing group already shows. */
-.secret-name .known { color: var(--muted); font-weight: 400; }
 .block { margin-top: 10px; }
 .block p { margin: 0; overflow-wrap: anywhere; }
 .block.why-block p { font-size: 1.02rem; }
@@ -127,9 +110,7 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .durations { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
 button.duration, button.approve, button.deny { min-height: 44px; padding: 6px 8px; border-radius: 10px; font-size: 1rem; }
 button.duration.chosen { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 700; }
-.actions { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
-.actions form { margin: 0; }
-button.approve { width: 100%; background: var(--action); border-color: var(--action); color: var(--action-text); font-weight: 700; }
+button.approve { width: 100%; background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 700; }
 button.deny { width: 100%; background: var(--card); border-color: var(--danger); color: var(--danger); }
 textarea.why { width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 8px; border-radius: 10px; border: 1px solid var(--border, #ccc); font: inherit; font-size: 1rem; background: var(--card); color: inherit; resize: vertical; }
 
@@ -148,48 +129,46 @@ dialog.query-full .query-top { position: sticky; top: 0; display: flex; gap: 8px
 dialog.query-full pre { margin: 0; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.5; }
 dialog.query-full .query-actions { display: flex; gap: 8px; margin-left: auto; }
 
-/* Credentials of a request grouped by shared prefix; each keeps its full name.
-   A group is a box that wraps everything under its prefix, so a credential
-   card never looks like the parent of what follows it: the box's bottom edge
-   is where the prefix ends. Groups are translucent, so a nested group is a
-   shade darker than its parent; credential cards stay opaque on top. */
-.prefix-group { background: rgba(0, 0, 0, .035); border: 1px solid var(--border); border-radius: 12px; margin: 12px 0; overflow: hidden; }
-.prefix-group > .prefix { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0, 0, 0, .03); }
-.prefix-group > .prefix .path { font-family: ui-monospace, monospace; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
-.prefix-group > .prefix .slash { color: var(--muted); font-weight: 400; }
-.prefix-group > .prefix .known { color: var(--muted); font-weight: 400; }
-.prefix-group > .prefix .prefix-text { flex: 1 1 14rem; min-width: 0; }
-.prefix-group > .prefix .count { display: block; color: var(--muted); font-size: .78rem; }
-.prefix-group > .prefix-body { padding: 0 10px; }
-.prefix-group > .prefix-body > .req-secret, .prefix-group > .prefix-body > .prefix-group { margin: 10px 0; }
-@media (prefers-color-scheme: dark) {
-  .prefix-group { background: rgba(255, 255, 255, .035); }
-  .prefix-group > .prefix { background: rgba(255, 255, 255, .03); }
-}
-@media (max-width: 30rem) {
-  .prefix-group > .prefix { padding: 7px 9px; }
-  .prefix-group > .prefix-body { padding: 0 6px; }
-}
-.prefix-group > .prefix .group-choice { margin: 0; }
-.prefix-group > .prefix .group-choice button { min-height: 30px; padding: 0 9px; font-size: .78rem; }
 label.quarantine { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; font-size: .92rem; cursor: pointer; }
 label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2px 0 0; flex: none; }
 
-/* Request page: what only reads comes first, apart from what can change
-   something; each section answers all of its credentials at once. */
-.access-section { margin: 20px 0 0; }
-.access-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; padding: 0 0 6px; border-bottom: 3px solid var(--read); }
-.access-section.write > .access-head { border-bottom-color: var(--write); }
-.access-head .access-title { flex: 1 1 14rem; min-width: 0; }
-.access-head .access { font-size: .9rem; padding: 3px 10px; }
-.access-head .count { color: var(--muted); font-size: .82rem; margin-left: 4px; }
-.duration-label.read { color: var(--read); }
-.duration-label.write { color: var(--write); }
-.durations.unused, .duration-label.unused { opacity: .4; }
 
-/* Cards with the look of a service: its colours and wordmark, and the
-   parts of the name that matter (whose, which repository or account, what
-   it gives) read apart from the full name, which stays below, small. */
+/* Request page: the permissions that only read come first, apart from
+   those that can change something. Each section has one line for each
+   thing (a repository, an account) under the mark of its service, and ends
+   with the button that grants it. Few colours: the piece of a service is
+   filled where the section can change something and pale where it only
+   reads; a line opens into each permission, with the client's reason. */
+.access-section { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); max-width: 30rem; }
+.access-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.access-head h3 { margin: 0; font-size: 1.05rem; flex: 1; }
+.access-head .access-icon { width: 1.15rem; height: 1.15rem; flex: none; }
+.access-head .count { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.provider { margin: 10px 0 4px; }
+.provider-head { display: flex; align-items: center; gap: 9px; margin: 0 0 2px; }
+.provider-org { color: var(--muted); font-size: .85rem; }
+.piece { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 7px; flex: none; }
+.piece svg { width: 1.1rem; height: 1.1rem; }
+.piece.write { background: var(--text); color: var(--bg); }
+.piece.read { background: var(--border); color: var(--text); }
+.perm { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
+.perm input.pick { width: 1.3rem; height: 1.3rem; min-height: 0; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--text); }
+.perm details { flex: 1; min-width: 0; border: 0; padding: 0; }
+.perm summary { list-style: none; cursor: pointer; }
+.perm summary::-webkit-details-marker { display: none; }
+.perm-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.perm-what { display: block; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+.perm.off summary { opacity: .5; }
+.perm.denied summary { text-decoration: line-through; }
+.perm-detail { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.perm-detail.kept { border-style: dashed; }
+.perm-detail.left-out > :not(.choice) { opacity: .45; text-decoration: line-through; }
+.perm-detail .secret-name { font-size: .8rem; font-weight: 400; color: var(--muted); margin: 0 0 8px; }
+.access-section > button.approve { margin-top: 10px; min-height: 50px; }
+.access-section.write > button.approve { background: var(--card); color: var(--text); }
+.decision form { margin: 0; }
+
+/* The wordmark of a service, on the home page: its colours. */
 .kind-github { --brand: #24292f; --brand-text: #ffffff; }
 .kind-bitbucket { --brand: #0052cc; --brand-text: #ffffff; }
 .kind-aws { --brand: #232f3e; --brand-text: #ff9900; }
@@ -199,13 +178,6 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
   .kind-aws { --brand: #ff9900; --brand-text: #232f3e; }
 }
 .brand-chip { display: inline-block; background: var(--brand); color: var(--brand-text); font-size: .74rem; font-weight: 800; letter-spacing: .02em; padding: 1px 8px; border-radius: 4px; white-space: nowrap; vertical-align: 1px; }
-.brand-card { margin: 2px 0 6px; padding: 9px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--border)); border-left: 6px solid var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--card)); }
-.brand-card p { margin: 0; overflow-wrap: anywhere; }
-.brand-card .brand-org { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-left: 4px; }
-.brand-card .brand-title { font-size: 1.2rem; font-weight: 800; line-height: 1.3; margin-top: 4px; }
-.brand-card .brand-title .slash { color: var(--muted); font-weight: 400; }
-.brand-card .brand-what { font-size: .98rem; font-weight: 600; }
-.secret-name.under-card { font-size: .76rem; font-weight: 400; color: var(--muted); margin-bottom: 8px; }
 
 /* Home: a request waiting for an answer and what is already open must not
    be confused. Requests live in an amber, dashed zone and each is one

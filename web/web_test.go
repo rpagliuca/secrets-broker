@@ -690,35 +690,41 @@ require("vm").runInThisContext(fs.readFileSync("static/vault.js", "utf8"));
 	}
 }
 
-func TestRequestGroupsSharedPrefixes(t *testing.T) {
+func TestRequestGroupsByServiceAndTarget(t *testing.T) {
 	e := newEnv(t, "pt-BR")
+	e.server.cards = []Card{{Kind: "github", Pattern: "{org}/github/{owner}/{repo}/{access}"}}
 	e.fake.requests[0].Credentials = []string{
-		"pessoal/github/rpagliuca/secrets-broker/escrita",
-		"pessoal/github/rpagliuca/claude-config/escrita",
-		"yes/bitbucket/repo/db-masterdata/leitura",
+		"me/github/someone/site/write",
+		"me/github/someone/app/write",
+		"loose-name",
+		"me/github/someone/app/workflows",
 	}
 	page := e.do("GET", "/request/abc123", "").Body.String()
-	if strings.Count(page, `class="prefix-group"`) != 1 || !strings.Contains(page, `title="pessoal/github/rpagliuca/"`) {
-		t.Fatalf("no group for the shared prefix:\n%s", page)
+	// One service, under its mark, and one line for each thing: the two
+	// permissions over the same repository share a line, sorted.
+	for _, want := range []string{
+		`<span class="piece write" title="GitHub"><svg`,
+		`<strong>GitHub</strong> <span class="provider-org">me</span>`,
+		`<span class="perm-name">someone / app</span><span class="perm-what">workflows · write</span>`,
+		`<span class="perm-name">someone / site</span><span class="perm-what">write</span>`,
+		`<span class="perm-name">loose-name</span>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("without %q:\n%s", want, page)
+		}
 	}
-	// The group is a box that closes after its last credential, before the
-	// credential outside it.
-	loc := regexp.MustCompile(`</section>\s*</div>\s*</section>`).FindStringIndex(page)
-	if loc == nil || loc[0] > strings.Index(page, `title="yes/bitbucket/repo/db-masterdata/leitura"`) {
-		t.Fatalf("the group box does not close before the credential outside it:\n%s", page)
+	if strings.Count(page, `class="provider-head"`) != 1 || strings.Count(page, `<div class="perm">`) != 3 {
+		t.Fatalf("one service and three lines were expected:\n%s", page)
 	}
-	// Every credential keeps its full name, inside the group or not.
+	// What no card reads comes last, and every permission keeps its full
+	// name, inside its line.
+	if strings.Index(page, "loose-name") < strings.Index(page, "someone / site") {
+		t.Fatal("the permission without a card does not come last")
+	}
 	for _, n := range e.fake.requests[0].Credentials {
 		if !strings.Contains(page, `class="secret-name" title="`+n+`"`) {
 			t.Fatalf("%s without its full name", n)
 		}
-	}
-	// Inside the group, the group's prefix is muted in each name.
-	if !strings.Contains(page, `<span class="part known">rpagliuca</span><span class="slash"> / </span><span class="part">claude-config</span>`) {
-		t.Fatal("the group's prefix is not muted in the name")
-	}
-	if strings.Index(page, "claude-config") > strings.Index(page, "secrets-broker/escrita\"") {
-		t.Fatal("credentials are not sorted inside the group")
 	}
 }
 
@@ -763,17 +769,27 @@ func TestRefusingWithoutCooldown(t *testing.T) {
 	}
 }
 
-func TestGroupBoxesWithPasskey(t *testing.T) {
+func TestRequestChoicesWithPasskey(t *testing.T) {
 	e := newEnv(t, "pt-BR")
 	e.registered(newDevice(true))
 	e.fake.requests[0].Credentials = []string{"a/b/x", "a/b/y", "a/c"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
-	// Two prefix groups and the section (all three can change something).
-	if strings.Count(page, `class="choice group-choice"`) != 3 || strings.Count(page, `class="choice" name="choice:`) != 9 {
-		t.Fatalf("a group or a credential without its three choices:\n%s", page)
+	// Each line has its checkbox and each permission its three choices;
+	// the section (all three can change something) has the button.
+	if strings.Count(page, `class="pick"`) != 3 || strings.Count(page, `class="choice" name="choice:`) != 9 {
+		t.Fatalf("a line or a permission without its choices:\n%s", page)
+	}
+	if strings.Count(page, `class="approve approve-section" data-access="write"`) != 1 {
+		t.Fatalf("the section has no button of its own:\n%s", page)
 	}
 	if !strings.Contains(page, `id="quarantine" name="quarantine" value="1" form="deny" checked`) {
 		t.Fatal("the cooldown box is missing or unchecked")
+	}
+	// Without a passkey nothing is granted here: no choices and no button.
+	e = newEnv(t, "pt-BR")
+	page = e.do("GET", "/request/abc123", "").Body.String()
+	if strings.Contains(page, `class="pick"`) || strings.Contains(page, "approve-section") || !strings.Contains(page, `id="deny-button"`) {
+		t.Fatalf("without a passkey only denying is left:\n%s", page)
 	}
 }
 
@@ -823,17 +839,17 @@ func TestRefusalWithoutCooldownIsReleased(t *testing.T) {
 }
 
 // Each card says whether the credential reads or writes, apart from the
-// risk: one marked read shows "leitura", and one without the field shows
-// "escrita", the careful side.
+// risk: one marked read comes under the read permissions, and one without
+// the field under the write permissions, the careful side.
 func TestRequestShowsReadOrWrite(t *testing.T) {
 	e := newEnv(t, "pt-BR")
 	e.fake.requests[0].Credentials = []string{"git-org", "github"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
 	for _, want := range []string{
-		`<section class="req-secret low read">`,
-		`<span class="access read">👁 leitura</span>`,
-		`<section class="req-secret medium write">`,
-		`<span class="access write">✎ escrita</span>`,
+		`<section class="access-section read">`,
+		`<h3>Permissões de leitura</h3><span class="count">1</span>`,
+		`<section class="access-section write">`,
+		`<h3>Permissões de escrita</h3><span class="count">1</span>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("no %s:\n%s", want, page)
@@ -937,7 +953,7 @@ func TestDenyingKeepsWhatStaysOpen(t *testing.T) {
 }
 
 // What only reads comes first on the request page, apart from what can
-// change something, and each takes a duration of its own.
+// change something, and each is granted by a button of its own.
 func TestRequestPageSplitsReadFromWrite(t *testing.T) {
 	e := newEnv(t, "pt-BR")
 	e.registered(newDevice(true))
@@ -953,28 +969,24 @@ func TestRequestPageSplitsReadFromWrite(t *testing.T) {
 			t.Fatalf("%s in the wrong section", name)
 		}
 	}
-	// The read section answers its two credentials at once; the write one
-	// has a single credential, which has its own choice.
-	if strings.Count(page, `class="choice group-choice"`) != 1 || !strings.Contains(page, "2 segredos · só leem, não alteram nada") {
-		t.Fatalf("section heads:\n%s", page)
+	// Each section counts its permissions and has a button of its own;
+	// one row of durations serves the button that is tapped.
+	if strings.Count(page, "approve-section") != 2 || !strings.Contains(page, `<h3>Permissões de leitura</h3><span class="count">2</span>`) ||
+		!strings.Contains(page, `class="approve approve-section" data-access="read"`) {
+		t.Fatalf("section heads and buttons:\n%s", page)
 	}
-	for _, want := range []string{`<div class="durations" data-for="read">`, `<div class="durations" data-for="write">`,
-		"Prazo da leitura · o agente sugeriu 4 h", "Prazo da escrita · o agente sugeriu 4 h"} {
-		if !strings.Contains(page, want) {
-			t.Fatalf("without %q:\n%s", want, page)
-		}
-	}
-	if strings.Contains(page, `data-for="all"`) || strings.Count(page, `class="duration chosen"`) != 2 {
-		t.Fatal("each access wants its own row of durations, with the suggestion chosen")
+	if !strings.Contains(page, "Prazo · o agente sugeriu 4 h") || strings.Count(page, `<div class="durations" data-for="all">`) != 1 ||
+		strings.Count(page, `class="duration chosen"`) != 1 {
+		t.Fatalf("one row of durations, with the suggestion chosen:\n%s", page)
 	}
 	home := e.do("GET", "/", "").Body.String()
 	if !strings.Contains(home, "2 de leitura") || !strings.Contains(home, "1 de escrita") {
 		t.Fatalf("the card does not count read and write:\n%s", home)
 	}
-	// One access only: one row, as before.
+	// One access only: one section, one button.
 	e.fake.requests[0].Credentials = []string{"git-org", "org/git/app/read"}
 	page = e.do("GET", "/request/abc123", "").Body.String()
-	if !strings.Contains(page, `data-for="all"`) || strings.Contains(page, "access-section write") {
+	if strings.Count(page, "approve-section") != 1 || strings.Contains(page, "access-section write") {
 		t.Fatalf("a request that only reads:\n%s", page)
 	}
 }
@@ -1027,7 +1039,7 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := cardFor(cards, "me/github/someone/app/write")
-	if c == nil || c.Kind != "github" || c.Brand != "GitHub" || c.Org != "me" || strings.Join(c.Title, "/") != "someone/app" || c.What != "write" {
+	if c == nil || c.Kind != "github" || c.Brand != "GitHub" || c.Logo == "" || c.Org != "me" || strings.Join(c.Title, "/") != "someone/app" || c.What != "write" {
 		t.Fatalf("%+v", c)
 	}
 	// The first pattern that matches; without a title, what it gives is the title.
@@ -1045,13 +1057,13 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 			t.Fatalf("%+v accepted", bad)
 		}
 	}
-	// On the pages: the request card and the list of what is open.
+	// On the pages: the line of the request and the list of what is open.
 	e := newEnv(t, "pt-BR")
 	e.server.cards = cards
 	e.fake.requests[0].Credentials = []string{"me/github/someone/app/write"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
-	for _, want := range []string{`<div class="brand-card kind-github">`, `<span class="brand-chip">GitHub</span> <span class="brand-org">me</span>`,
-		`<p class="brand-what">write</p>`, `class="secret-name under-card" title="me/github/someone/app/write"`} {
+	for _, want := range []string{`<span class="piece write" title="GitHub"><svg`, `<strong>GitHub</strong> <span class="provider-org">me</span>`,
+		`<span class="perm-name">someone / app</span><span class="perm-what">write</span>`, `class="secret-name" title="me/github/someone/app/write"`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("without %q:\n%s", want, page)
 		}
