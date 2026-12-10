@@ -632,3 +632,96 @@ func TestControlKeepsPartWaiting(t *testing.T) {
 		t.Fatalf("blocked: %+v", b)
 	}
 }
+
+func TestClientGivesGrantsBack(t *testing.T) {
+	g, _, n, audit := newTestGrants()
+	a := Principal{ID: "agent-a", Name: "task a", Groups: []string{"team-a"}}
+	b := Principal{ID: "agent-b", Groups: []string{"team-a"}}
+	why := map[string]string{"one": "read the first", "two": "read the second", "three": "read the third"}
+	id, err := g.Request(a, []string{"one", "two"}, nil, time.Hour, why)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-n.ch
+	if err := g.Decide(id, time.Hour, "test"); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := g.Request(b, []string{"one"}, nil, time.Hour, why)
+	<-n.ch
+	if err := g.Decide(other, time.Hour, "test"); err != nil {
+		t.Fatal(err)
+	}
+	// One name: only that grant of that client ends.
+	if got := g.Release("agent-a", []string{"one", "never-held"}); len(got) != 1 || got[0] != "one" {
+		t.Fatalf("released %v", got)
+	}
+	if g.Granted("agent-a", "one") || !g.Granted("agent-a", "two") || !g.Granted("agent-b", "one") {
+		t.Fatal("the wrong grants ended")
+	}
+	if !audit.has("revoked", "given back by the client") {
+		t.Fatal("giving back is not in the audit log")
+	}
+	// Given back is not ran out: a later use is not told that it ended.
+	if !g.Ended("agent-a", "one").IsZero() {
+		t.Fatal("a grant given back reads as one that ran out")
+	}
+	// A name waiting in a request leaves it; the rest goes on waiting.
+	waiting, _ := g.Request(a, []string{"one", "three"}, nil, time.Hour, why)
+	<-n.ch
+	if got := g.Release("agent-a", []string{"three"}); len(got) != 0 {
+		t.Fatalf("released %v", got)
+	}
+	if p := g.Pending(); len(p) != 1 || p[0].ID != waiting || len(p[0].Credentials) != 1 || p[0].Credentials[0] != "one" {
+		t.Fatalf("pending %+v", p)
+	}
+	// No names: everything of the client, with what waits.
+	if got := g.Release("agent-a", nil); len(got) != 1 || got[0] != "two" {
+		t.Fatalf("released %v", got)
+	}
+	if len(g.Pending()) != 0 || len(g.Active()) != 1 || g.Active()[0].Principal != "agent-b" {
+		t.Fatalf("pending %v, active %v", g.Pending(), g.Active())
+	}
+	// It may ask again at once: giving back is not a refusal.
+	if again, err := g.Request(a, []string{"one"}, nil, time.Hour, why); err != nil || again == "" {
+		t.Fatalf("%q %v", again, err)
+	}
+}
+
+func TestEndOfAGrantIsRemembered(t *testing.T) {
+	g, c, n, _ := newTestGrants()
+	a := Principal{ID: "agent-a", Groups: []string{"team-a"}}
+	id, _ := g.Request(a, []string{"svc"}, nil, 4*time.Hour, nil)
+	<-n.ch
+	if err := g.Decide(id, time.Hour, "test"); err != nil {
+		t.Fatal(err)
+	}
+	end := c.now().Add(time.Hour)
+	if !g.Ended("agent-a", "svc").IsZero() {
+		t.Fatal("a grant in force reads as ended")
+	}
+	c.t = c.t.Add(90 * time.Minute)
+	if got := g.Ended("agent-a", "svc"); !got.Equal(end) || g.Granted("agent-a", "svc") {
+		t.Fatalf("ended %v, want %v", got, end)
+	}
+	// Under explicit requests the refusal of a use says that it ran out.
+	sv := &services{cfg: func() *Config { return &Config{Approval: &Approval{ExplicitOnly: true}} }, inner: g}
+	err := sv.Authorize(a, "svc", nil)
+	if !errors.Is(err, ErrNotGranted) || !strings.Contains(err.Error(), "the grant ended at 2030-01-01T13:00:00Z") {
+		t.Fatalf("%v", err)
+	}
+	if err := sv.Authorize(a, "never", nil); err != ErrNotGranted {
+		t.Fatalf("%v", err)
+	}
+	// A new grant forgets the end; so does a day.
+	id, _ = g.Request(a, []string{"svc"}, nil, 0, nil)
+	<-n.ch
+	g.Decide(id, time.Hour, "test")
+	if !g.Ended("agent-a", "svc").IsZero() {
+		t.Fatal("ended, with a grant in force")
+	}
+	c.t = c.t.Add(time.Hour + endedFor + time.Minute)
+	g.Pending() // expires
+	if !g.Ended("agent-a", "svc").IsZero() || len(g.entries) != 0 {
+		t.Fatalf("the end is remembered for ever: %d entries", len(g.entries))
+	}
+}

@@ -118,6 +118,15 @@ func (s *services) Authorize(p Principal, credential string, hosts []string) err
 		return nil
 	}
 	if cfg := s.cfg(); cfg.Approval != nil && (cfg.Approval.ExplicitOnly || cfg.Approval.RequireReason) && !s.inner.Granted(p.ID, credential) {
+		// A grant that ran out is told apart from one never given: the
+		// client may have planned for the time it suggested.
+		if en, ok := s.inner.(interface {
+			Ended(principal, credential string) time.Time
+		}); ok {
+			if t := en.Ended(p.ID, credential); !t.IsZero() {
+				return fmt.Errorf("the grant ended at %s (a grant lasts the time the approver chose, not the time suggested); %w", t.UTC().Format(time.RFC3339), ErrNotGranted)
+			}
+		}
 		return ErrNotGranted
 	}
 	return s.inner.Authorize(p, credential, hosts)
@@ -177,6 +186,17 @@ func (s *services) UseQuery(principal, credential string) (Query, error) {
 		return u.UseQuery(principal, credential)
 	}
 	return Query{}, ErrNotGranted
+}
+
+// Release passes to the inner approver: a service holds no grants to give
+// back.
+func (s *services) Release(principal string, credentials []string) []string {
+	if r, ok := s.inner.(interface {
+		Release(principal string, credentials []string) []string
+	}); ok && s.byID(principal) == nil {
+		return r.Release(principal, credentials)
+	}
+	return []string{}
 }
 
 // End passes to the inner approver.

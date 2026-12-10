@@ -189,3 +189,49 @@ func TestSQLAsksWithTheQueryAndPrintsTSV(t *testing.T) {
 		t.Fatalf("%v", *calls)
 	}
 }
+
+func TestWaitSaysUntilWhenAndThatItIsLessThanSuggested(t *testing.T) {
+	end := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	c, _ := fakeBroker(t, `{"grants":[{"credential":"a","until":"`+end+`"},{"credential":"b","until":"`+end+`"},{"credential":"other","until":"`+end+`"}]}`)
+	var out bytes.Buffer
+	if code := wait(c, map[string]any{"duration": "4h"}, []string{"a", "b"}, time.Millisecond, time.Minute, &out, io.Discard); code != exitGranted {
+		t.Fatalf("%d", code)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 || lines[0] != "granted: a b" || !strings.HasPrefix(lines[1], "until ") || !strings.HasSuffix(lines[1], " left): a b") ||
+		!strings.Contains(lines[2], "less than the 4h suggested") {
+		t.Fatalf("%q", out.String())
+	}
+	// As long as suggested: no note.
+	out.Reset()
+	if wait(c, map[string]any{"duration": "1h"}, []string{"a"}, time.Millisecond, time.Minute, &out, io.Discard); strings.Contains(out.String(), "note:") {
+		t.Fatalf("%q", out.String())
+	}
+	if got := left(90*time.Minute) + " " + left(59*time.Minute+40*time.Second) + " " + left(20*time.Minute) + " " + left(-time.Second); got != "1h30m 1h 20m 0m" {
+		t.Fatal(got)
+	}
+}
+
+func TestReleaseGivesBackAndToleratesAnOlderBroker(t *testing.T) {
+	c, calls := fakeBroker(t, `{"released":["a"],"grants":[]}`, `{"released":[],"grants":[]}`)
+	var out, errOut bytes.Buffer
+	if code := release(c, []string{"a"}, &out, &errOut); code != exitGranted || out.String() != "released: a\n" {
+		t.Fatalf("%d %q %q", code, out.String(), errOut.String())
+	}
+	if (*calls)[0] != `/grants {"credentials":["a"]}` {
+		t.Fatalf("%v", *calls)
+	}
+	out.Reset()
+	if code := release(c, nil, &out, &errOut); code != exitGranted || out.String() != "nothing to release\n" || (*calls)[1] != "/grants " {
+		t.Fatalf("%d %q %v", code, out.String(), *calls)
+	}
+	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "secrets-broker: use GET /grants or POST /requests", http.StatusMethodNotAllowed)
+	}))
+	defer old.Close()
+	c.url = old.URL
+	out.Reset()
+	if code := release(c, nil, &out, &errOut); code != exitGranted || out.Len() != 0 || !strings.Contains(errOut.String(), "from before this command") {
+		t.Fatalf("%d %q %q", code, out.String(), errOut.String())
+	}
+}

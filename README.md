@@ -560,6 +560,25 @@ characters at most). That reason is the client's own, unverified text: it
 is kept apart in the request (`secrets-broker pending json` shows it) and
 the reference notifier leaves it out of the question.
 
+The duration is only a suggestion: the approver chooses, and a grant lasts
+what was chosen. Both answers carry `until` for each grant, and a client
+plans its work for that time. Under `explicit_only`, a use after the end is
+refused with `the grant ended at <time> (…); not granted; ask first…`, for a
+day, so that a client that counted on the time it suggested learns what
+happened.
+
+A client done with a credential gives it back, so that nothing stays open
+without use:
+
+```sh
+secrets-broker release issues-team-a ssh:web        # these grants end now
+secrets-broker release                              # all of this client, and what it still waits for
+```
+
+(`DELETE /grants`, with `{"credentials": [...]}` or no body.) A client only
+ends what is its own, so this needs no approval; it is in the audit log as
+`revoked`, `given back by the client`, and the client may ask again at once.
+
 By default the first use of a credential without a grant creates the
 request. With `"explicit_only": true` in `approval`, a use without a grant is
 just refused and nobody is notified: requests only come from the client
@@ -742,7 +761,12 @@ For clients (agents), besides `request` and `access`:
   asking again every few seconds (which does not notify the approver again).
   It prints `granted: …`, or `partly granted: …; refused: … (ask again after
   HH:MM, …; the approver said: …)`, and exits 0 when everything was granted,
-  2 when something was refused, 3 after 24 hours without an answer.
+  2 when something was refused, 3 after 24 hours without an answer. After
+  what was granted it prints `until HH:MM (1h left): …`, and a note when that
+  is less than the time suggested with `-for`.
+- `secrets-broker release [NAME...]` gives grants back before their time
+  (see "Asking ahead"). Against a broker from before this command it says so
+  and exits 0: the grants end at their time.
 - `secrets-broker sql NAME TIMEOUT WHY < QUERY` asks for one query on a
   database (see "SQL"), waits, runs it once and prints tab-separated rows.
 - `secrets-broker encrypt -name NAME -recipient vault.pub -config config.json`

@@ -666,6 +666,74 @@ func (g *Grants) Revoke(principal, by string) int {
 	return n
 }
 
+// Release ends grants of a client at the client's own request, before their
+// time: all of them, with its waiting requests, when credentials is empty,
+// or only those named. A name still waiting in a request is taken out of
+// it. It gives nothing: a client can only lessen what it holds. It returns
+// the names of the grants ended.
+func (g *Grants) Release(principal string, credentials []string) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	g.expire(now)
+	out := []string{}
+	for key, e := range g.entries {
+		if key.principal != principal || len(credentials) > 0 && !slices.Contains(credentials, key.credential) {
+			continue
+		}
+		if req := g.pending[e.pending]; req != nil {
+			g.withdraw(req, key.credential, now)
+		}
+		if now.Before(e.until) {
+			out = append(out, key.credential)
+			g.audit.Record(Event{Time: now.UTC(), Decision: "revoked", Reason: "given back by the client", Principal: key.principal, Name: e.name, Credential: key.credential})
+		}
+		// Zero, not now: the client knows it gave the grant back, and a
+		// later use is not told that the grant ran out.
+		e.until = time.Time{}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// withdraw takes one credential out of a waiting request, at the client's
+// request; a request left with nothing ends. The caller holds the lock.
+func (g *Grants) withdraw(req *pendingRequest, credential string, now time.Time) {
+	var rest []string
+	for _, c := range req.Credentials {
+		if c != credential {
+			rest = append(rest, c)
+		}
+	}
+	g.audit.Record(Event{Time: now.UTC(), Decision: "withdrawn", Reason: "request " + req.ID + ", by the client",
+		Principal: req.Principal.ID, Name: req.Principal.Name, Groups: req.Principal.Groups, Credential: credential})
+	if len(rest) == 0 {
+		g.drop(req)
+		return
+	}
+	req.Request = keptPart(req.Request, rest)
+	if e := g.entries[grantKey{req.Principal.ID, credential}]; e != nil && e.pending == req.ID {
+		e.pending = ""
+	}
+}
+
+// Ended returns when the grant of a credential to a client ran out, when it
+// did in the last endedFor and nothing was granted since; otherwise the zero
+// time. A grant revoked or given back is not one that ran out.
+func (g *Grants) Ended(principal, credential string) time.Time {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e := g.entries[grantKey{principal, credential}]
+	if e == nil || e.until.IsZero() || g.now().Before(e.until) {
+		return time.Time{}
+	}
+	return e.until
+}
+
+// endedFor is how long the end of a grant is remembered, to tell a client
+// that uses the credential after it that the grant ran out.
+const endedFor = 24 * time.Hour
+
 // UseQuery takes the SQL granted to a client on a database and ends the
 // grant: each approval runs one statement, the one the approver read.
 func (g *Grants) UseQuery(principal, credential string) (Query, error) {
@@ -803,7 +871,8 @@ func (g *Grants) Active() []Grant {
 	return out
 }
 
-// expire drops unanswered requests and forgets entries with nothing left.
+// expire drops unanswered requests and forgets entries with nothing left;
+// the end of a grant that ran out is kept for endedFor (see Ended).
 // Nobody refused an unanswered request, so it starts no cooldown: the
 // approver may simply not have seen it, and the client can ask again.
 func (g *Grants) expire(now time.Time) {
@@ -814,7 +883,7 @@ func (g *Grants) expire(now time.Time) {
 		}
 	}
 	for key, e := range g.entries {
-		if e.pending == "" && !now.Before(e.until) && !now.Before(e.blockedUntil) && !now.Before(e.unread) {
+		if e.pending == "" && !now.Before(e.until.Add(endedFor)) && !now.Before(e.blockedUntil) && !now.Before(e.unread) {
 			delete(g.entries, key)
 		}
 	}
