@@ -34,7 +34,11 @@ const usage = `usage: secrets-broker <command> [flags]
   access                             list what this client may ask for and what it holds
   request [-for 4h] NAME[=WHY]...    ask ahead, in one question, for what a task needs
   wait [-for 4h] NAME[=WHY]...       ask, and wait for the answer (exit 0 granted,
-                                     2 refused in all or part, 3 no answer in 24 h)
+                                     2 refused in all or part, 3 no answer in 24 h);
+                                     prints until when each grant holds: the approver
+                                     chooses the time, -for only suggests it
+  release [NAME...]                  give grants back before their time, once done
+                                     with them: those named, or all of this client
   sql NAME TIMEOUT WHY < QUERY       ask for one query on a database, wait for the
                                      approver to read it, run it once, print TSV
   encrypt -name NAME -recipient FILE [-config FILE] [-host HOST]... [-file FILE]
@@ -171,6 +175,15 @@ func Main(customize Customize) {
 			log.Fatal(strings.TrimSpace(string(out)))
 		}
 		os.Stdout.Write(out)
+	case "release":
+		addr := fs.String("url", "http://127.0.0.1:8471", "address of the broker")
+		env := fs.String("token-env", "SECRETS_BROKER_TOKEN", "environment variable that holds the client token")
+		fs.Parse(args)
+		c, err := newClient(*addr, *env)
+		if err != nil {
+			log.Fatalf("secrets-broker: %v", err)
+		}
+		os.Exit(release(c, fs.Args(), os.Stdout, os.Stderr))
 	case "wait", "sql":
 		addr := fs.String("url", "http://127.0.0.1:8471", "address of the broker")
 		env := fs.String("token-env", "SECRETS_BROKER_TOKEN", "environment variable that holds the client token")

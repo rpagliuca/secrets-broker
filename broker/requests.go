@@ -3,6 +3,7 @@ package broker
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -92,10 +93,16 @@ func (c *Config) known(name string) bool {
 		c.resolveTemplate(name) != nil
 }
 
-// access serves the two calls a client uses to plan its work:
+// access serves the calls a client uses to plan its work:
 //
-//	GET  /grants    what it may ask for and what it holds now
-//	POST /requests  {"credentials": ["a", "ssh:b"], "duration": "4h", "reasons": {"a": "why"}}
+//	GET    /grants    what it may ask for and what it holds now
+//	POST   /requests  {"credentials": ["a", "ssh:b"], "duration": "4h", "reasons": {"a": "why"}}
+//	DELETE /grants    {"credentials": ["a"]} gives those grants back before
+//	                  their time; without a body, every grant of the client
+//	                  and its waiting requests
+//
+// The grants in both answers carry "until": a grant lasts the time the
+// approver chose, which may be less than the duration suggested.
 //
 // A request made ahead covers everything a task needs in one question to
 // the approver, instead of one question at each first use. The client names
@@ -226,7 +233,25 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request) {
 			out["waiting"] = "the approver was asked; use the credentials after the answer"
 		}
 		json.NewEncoder(w).Encode(out)
+	case r.Method == http.MethodDelete && r.URL.Path == "/grants":
+		var in struct {
+			Credentials []string `json:"credentials"`
+		}
+		// No body gives everything back.
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+			deny(http.StatusBadRequest, `send {"credentials": ["name", ...]}, or no body to give everything back`)
+			return
+		}
+		giver, ok := s.Approver.(interface {
+			Release(principal string, credentials []string) []string
+		})
+		if !ok {
+			deny(http.StatusNotImplemented, "this approver has no grants to give back")
+			return
+		}
+		// A client only ends what is its own: nothing here needs approval.
+		json.NewEncoder(w).Encode(map[string]any{"released": giver.Release(p.ID, in.Credentials), "grants": held(nil)})
 	default:
-		deny(http.StatusMethodNotAllowed, "use GET /grants or POST /requests")
+		deny(http.StatusMethodNotAllowed, "use GET /grants, POST /requests or DELETE /grants")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -131,9 +132,14 @@ func wait(c *client, payload map[string]any, names []string, every, limit time.D
 				missing = append(missing, n)
 			}
 		}
+		suggested := time.Duration(0)
+		if s, _ := payload["duration"].(string); s != "" {
+			suggested, _ = time.ParseDuration(s)
+		}
 		switch {
 		case len(missing) == 0:
 			fmt.Fprintln(out, "granted: "+strings.Join(got, " "))
+			fmt.Fprint(out, untilLines(a, got, suggested, time.Now()))
 			return exitGranted
 		case a.Refused != "":
 			msg := "refused: " + strings.Join(missing, " ") + " (" + explainRefusal(a.Refused) + ")"
@@ -141,6 +147,7 @@ func wait(c *client, payload map[string]any, names []string, every, limit time.D
 				msg = "partly granted: " + strings.Join(got, " ") + "; " + msg
 			}
 			fmt.Fprintln(out, msg)
+			fmt.Fprint(out, untilLines(a, got, suggested, time.Now()))
 			return exitRefused
 		}
 		if !told {
@@ -151,6 +158,82 @@ func wait(c *client, payload map[string]any, names []string, every, limit time.D
 	}
 	fmt.Fprintln(errOut, "no answer in "+limit.String()+": the request expired; it may be made again")
 	return exitTimeout
+}
+
+// untilLines says until when the grants hold, one line for the names that
+// end together, and warns when that is less than the client suggested: the
+// approver chooses the time, and the client plans for what it got.
+func untilLines(a requestAnswer, names []string, suggested time.Duration, now time.Time) string {
+	var ends []time.Time
+	by := map[time.Time][]string{}
+	for _, g := range a.Grants {
+		if g.Until.IsZero() || !slices.Contains(names, g.Credential) {
+			continue
+		}
+		u := g.Until.Truncate(time.Minute)
+		if by[u] == nil {
+			ends = append(ends, u)
+		}
+		by[u] = append(by[u], g.Credential)
+	}
+	if len(ends) == 0 {
+		return ""
+	}
+	slices.SortFunc(ends, func(a, b time.Time) int { return a.Compare(b) })
+	var b strings.Builder
+	for _, u := range ends {
+		at := u.Local().Format("15:04")
+		if y, m, d := u.Local().Date(); y != now.Local().Year() || m != now.Local().Month() || d != now.Local().Day() {
+			at = u.Local().Format("Jan 2 15:04")
+		}
+		fmt.Fprintf(&b, "until %s (%s left): %s\n", at, left(u.Sub(now)), strings.Join(by[u], " "))
+	}
+	if suggested > 0 && ends[0].Sub(now) < suggested-time.Minute {
+		fmt.Fprintf(&b, "note: this is less than the %s suggested. The approver chooses the time: plan for the times above and ask again when they end\n", left(suggested))
+	}
+	return b.String()
+}
+
+// left writes a time left as hours and minutes: "45m", "1h", "3h30m".
+func left(d time.Duration) string {
+	d = d.Round(time.Minute)
+	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+	switch {
+	case d <= 0:
+		return "0m"
+	case h == 0:
+		return fmt.Sprintf("%dm", m)
+	case m == 0:
+		return fmt.Sprintf("%dh", h)
+	}
+	return fmt.Sprintf("%dh%dm", h, m)
+}
+
+// release gives grants of this client back before their time: those named,
+// or all of them and its waiting requests. A broker from before this call
+// answers 405; the grants then end at their time, which is no error.
+func release(c *client, names []string, out, errOut io.Writer) int {
+	var a struct {
+		Released []string `json:"released"`
+	}
+	var body any
+	if len(names) > 0 {
+		body = map[string]any{"credentials": names}
+	}
+	code, err := c.call(http.MethodDelete, "/grants", body, &a)
+	switch {
+	case code == http.StatusMethodNotAllowed:
+		fmt.Fprintln(errOut, "not released: the broker running is from before this command; the grants end at their time")
+		return exitGranted
+	case err != nil:
+		fmt.Fprintln(errOut, err)
+		return exitError
+	case len(a.Released) == 0:
+		fmt.Fprintln(out, "nothing to release")
+	default:
+		fmt.Fprintln(out, "released: "+strings.Join(a.Released, " "))
+	}
+	return exitGranted
 }
 
 // parseNames reads NAME[=WHY] arguments.
