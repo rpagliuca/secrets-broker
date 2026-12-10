@@ -106,7 +106,7 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .block.because p { font-size: .88rem; color: var(--muted); }
 .block.mfa input { max-width: 12rem; font-size: 1.2rem; letter-spacing: .15em; margin-top: 6px; }
 /* Durations and actions the same size: same height, font and column width. */
-.decision { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); max-width: 30rem; }
+.decision { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .durations { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
 button.duration, button.approve, button.deny { min-height: 44px; padding: 6px 8px; border-radius: 10px; font-size: 1rem; }
 button.duration.chosen { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 700; }
@@ -139,7 +139,11 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
    with the button that grants it. Few colours: the piece of a service is
    filled where the section can change something and pale where it only
    reads; a line opens into each permission, with the client's reason. */
-.access-section { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); max-width: 30rem; }
+header.who, .access-head { max-width: none; padding: 0; justify-content: flex-start; }
+header.who { display: block; margin: 0 0 14px; }
+article.focus { max-width: 30rem; }
+article.focus .label { font-size: .85rem; font-weight: 400; letter-spacing: 0; text-transform: none; margin-bottom: 4px; }
+.access-section { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .access-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .access-head h3 { margin: 0; font-size: 1.05rem; flex: 1; }
 .access-head .access-icon { width: 1.15rem; height: 1.15rem; flex: none; }
@@ -152,8 +156,8 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
 .piece.write { background: var(--text); color: var(--bg); }
 .piece.read { background: var(--border); color: var(--text); }
 .perm { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
-.perm input.pick { width: 1.3rem; height: 1.3rem; min-height: 0; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--text); }
-.perm details { flex: 1; min-width: 0; border: 0; padding: 0; }
+.perm input.pick { width: 1.3rem; height: 1.3rem; min-height: 0; margin: .08rem 0 0; padding: 0; flex: none; accent-color: var(--text); }
+article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; padding: 0; }
 .perm summary { list-style: none; cursor: pointer; }
 .perm summary::-webkit-details-marker { display: none; }
 .perm-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
