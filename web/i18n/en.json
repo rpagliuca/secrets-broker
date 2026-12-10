@@ -34,8 +34,6 @@
  "grant.no_use_yet": "none yet",
  "history.title": "Earlier notices",
  "home.ago": "%s ago",
- "home.c_grant": "permission",
- "home.c_grants": "permissions",
  "home.c_never": "never used",
  "home.c_unused": "%d never used",
  "home.c_used": "used %s",

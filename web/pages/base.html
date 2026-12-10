@@ -39,6 +39,8 @@
 
 {{define "access-head"}}<header class="access-head"><span class="access-icon">{{template "access-icon" .Access}}</span><h3>{{if eq .Access "read"}}{{t "section.read"}}{{else}}{{t "section.write"}}{{end}}</h3><span class="count">{{.N}}</span></header>{{end}}
 
+{{define "access-counts"}}{{if .Reads}}<span class="count-group read">{{range .Pieces}}{{if eq .Access "read"}}{{template "piece" .}}{{end}}{{end}}<span class="n">{{t "home.n_read" .Reads}}</span></span>{{end}}{{if .Writes}}<span class="count-group write">{{range .Pieces}}{{if eq .Access "write"}}{{template "piece" .}}{{end}}{{end}}<span class="n">{{t "home.n_write" .Writes}}</span></span>{{end}}{{end}}
+
 {{define "foot"}}
 </main>
 <footer>{{.Email}}</footer>

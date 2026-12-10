@@ -1191,7 +1191,7 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 	}
 	summary := home[site : site+strings.Index(home[site:], "</summary>")]
 	for _, want := range []string{`<span class="piece read" title="1 de leitura">`, `<span class="piece write" title="2 de escrita">`,
-		`<b>3</b> permissões (1 de leitura · 2 de escrita)`, `<span class="muted g-until">até 15:30 (falta 30 min)</span>`,
+		`<span class="count-group read"><span class="piece read" title="1 de leitura">`, `<span class="n">1 de leitura</span></span><span class="count-group write"><span class="piece write" title="2 de escrita">`, `<span class="n">2 de escrita</span>`, `<span class="muted g-until">até 15:30 (falta 30 min)</span>`,
 		"<span>uso há 2 min</span>", "<span>1 sem uso</span>",
 		`usadas por último: <span class="secret" title="org/git/app/read">app/read</span> há 2 min · <span class="secret" title="github">github</span> há 20 min`} {
 		if !strings.Contains(summary, want) {
@@ -1215,7 +1215,7 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 	}
 	rest := home[reader:]
 	rest = rest[:strings.Index(rest, "</summary>")]
-	if !strings.Contains(rest, `<span class="piece read" title="1 de leitura">`) || strings.Contains(rest, "piece write") || !strings.Contains(rest, `<b>1</b> permissão</span>`) ||
+	if !strings.Contains(rest, `<span class="piece read" title="1 de leitura">`) || strings.Contains(rest, "piece write") || !strings.Contains(rest, `<span class="n">1 de leitura</span>`) || strings.Contains(rest, "de escrita</span>") ||
 		!strings.Contains(rest, "<span>sem uso ainda</span>") || strings.Contains(rest, "g-row3") {
 		t.Fatalf("the card of S-3:\n%s", rest)
 	}

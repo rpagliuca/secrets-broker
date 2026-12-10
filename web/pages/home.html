@@ -30,7 +30,7 @@
 <a class="card pending summary-card{{if .Orgs}} edged{{end}}" href="/request/{{.ID}}">{{if .Orgs}}<span class="org-edge">{{range .Orgs}}<i class="{{.}}"></i>{{end}}</span>{{end}}
   <div class="s-row1"><h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3><span class="muted">{{t "home.ago" .Ago}}</span></div>
   <p class="muted">{{.Session}} · {{if eq (len .Credentials) 1}}{{t "request.asks_one"}}{{else}}{{t "request.asks_n" (len .Credentials)}}{{end}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
-  <p class="pieces">{{range .Pieces}}{{template "piece" .}}{{end}}<span class="muted">{{if .Reads}}{{t "home.n_read" .Reads}}{{end}}{{if and .Reads .Writes}} · {{end}}{{if .Writes}}{{t "home.n_write" .Writes}}{{end}}{{if .NeedsCode}} · {{t "home.needs_code"}}{{end}}</span></p>
+  <p class="pieces">{{template "access-counts" .}}{{if .NeedsCode}}<span class="muted">{{t "home.needs_code"}}</span>{{end}}</p>
   <p class="go">{{t "home.tap"}} ›</p>
 </a>
 {{end}}
@@ -44,7 +44,7 @@
 <details class="card granted{{if .Orgs}} edged{{end}}" data-key="{{$session}}/*">
   <summary>{{if .Orgs}}<span class="org-edge">{{range .Orgs}}<i class="{{.}}"></i>{{end}}</span>{{end}}
     <span class="g-row1"><span class="who">{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</span>{{if .Name}} <span class="muted">{{.Session}}</span>{{end}}<span class="muted g-until">{{t "home.until_left" .FirstEnd .FirstLeft}}</span></span>
-    <span class="g-row2"><span class="pieces">{{range .Pieces}}{{template "piece" .}}{{end}}</span><span><b>{{.N}}</b> {{if eq .N 1}}{{t "home.c_grant"}}{{else}}{{t "home.c_grants"}}{{end}}{{if and .Reads .Writes}} ({{t "home.n_read" .Reads}} · {{t "home.n_write" .Writes}}){{end}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span>{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span>{{t "home.c_never"}}</span>{{end}}</span>
+    <span class="g-row2"><span class="pieces">{{template "access-counts" .}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span>{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span>{{t "home.c_never"}}</span>{{end}}</span>
     {{if .Recent}}<span class="g-row3">{{t "home.recent"}}: {{range $i, $r := .Recent}}{{if $i}} · {{end}}<span class="secret" title="{{$r.Badge.Name}}">{{$r.Tail}}</span> {{$r.LastUse}}{{end}}</span>{{end}}
   </summary>
   {{range .Sections}}{{$access := .Access}}

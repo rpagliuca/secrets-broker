@@ -201,8 +201,12 @@ details.granted > .access-section:first-of-type { border-top: 0; padding-top: 2p
 .perm-id { min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
 .perm-line.write .name { font-weight: 700; }
 .perm-id .what { color: var(--muted); font-size: .88rem; }
-.pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 10px 0 0; }
-.pieces .muted { margin-left: 4px; }
+/* How many only read and how many can change something, each count beside
+   the pieces it counts; the count of what writes is bold, as its names. */
+.pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; }
+.count-group { display: inline-flex; align-items: center; gap: 5px; }
+.count-group .n { margin-left: 2px; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.count-group.write .n { color: var(--text); font-weight: 700; }
 .open { color: var(--text); }
 
 /* Home: the requests waiting, each a card that leads to its page, then
