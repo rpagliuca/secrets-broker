@@ -232,13 +232,16 @@ type view struct {
 	BySecret   bool
 	HasPasskey bool
 	Requests   []requestView
-	Open       []sessionView
-	Cooldowns  []cooldownView
-	Sessions   []sessionView
-	Secrets    []secretView
-	Unused     []badgeView
-	Passkeys   []passkeyView
-	Vault      *vaultView
+	// Open is what each client holds open now, one card for each, and
+	// OpenTotal how many grants that is in all.
+	Open      []openView
+	OpenTotal int
+	Cooldowns []cooldownView
+	Sessions  []sessionView
+	Secrets   []secretView
+	Unused    []badgeView
+	Passkeys  []passkeyView
+	Vault     *vaultView
 	// Request is the request opened alone, full screen (/request/<id>).
 	Request *requestView
 }
@@ -412,6 +415,7 @@ func (s *Server) alive(v *view) error {
 		return s.names.Name(id)
 	}
 	v.Open = s.openGrants(grants, name, now)
+	v.OpenTotal = len(grants)
 	v.Cooldowns = s.cooldowns(blocked, name, now)
 	return nil
 }
@@ -490,45 +494,129 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
 	s.show(w, "usage.html", v)
 }
 
-// openGrants groups the grants in force by client: those with high risk
-// open first.
-func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now time.Time) []sessionView {
-	bySession := map[string]*sessionView{}
+// openView is what one client holds open now, summed up for its card on
+// the home page: how much, whether any of it can change something, how
+// risky, when it ends and what was used last.
+type openView struct {
+	Session, Name string
+	High          bool
+	// N grants: Reads only read, Writes can change something; by risk,
+	// Highs, Mediums and Lows.
+	N, Reads, Writes     int
+	Highs, Mediums, Lows int
+	// FirstEnd and FirstLeft are when the first grant ends and how long
+	// until then; LastEnd is when the last one ends, when not together.
+	FirstEnd, FirstLeft, LastEnd string
+	// LastUse is how long ago any of it was used, empty when none was yet;
+	// Unused counts the grants never used.
+	LastUse string
+	Unused  int
+	// Recent are the grants used last, the latest first; Items, all.
+	Recent []itemView
+	Items  []itemView
+}
+
+// recentGrants is how many of the grants used last a card shows.
+const recentGrants = 3
+
+// openGrants sums up the grants in force by client, one card for each:
+// those with high risk first, then those that can change something.
+func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now time.Time) []openView {
+	type held struct {
+		item        itemView
+		until, used time.Time
+	}
+	byClient := map[string][]held{}
+	names := map[string]string{}
 	for _, g := range grants {
-		sv := bySession[g.Principal]
-		if sv == nil {
-			sv = &sessionView{Session: g.Principal, Name: g.Name, Open: true}
-			if sv.Name == "" {
-				sv.Name = name(g.Principal)
-			}
-			bySession[g.Principal] = sv
-		}
 		item := itemView{Badge: s.badge(g.Credential), Open: true, Until: s.clock(g.Until, now), Left: Short(g.Until.Sub(now)),
 			Reason: g.Reason, LastUse: s.tr.T("grant.no_use_yet")}
+		h := held{item: item, until: g.Until}
 		if g.LastUse != nil {
-			item.LastUse = s.tr.T("grant.ago", Short(now.Sub(*g.LastUse)))
+			h.item.LastUse = s.tr.T("grant.ago", Short(now.Sub(*g.LastUse)))
+			h.used = *g.LastUse
 		}
-		sv.High = sv.High || item.Badge.Risk == "high"
-		sv.Items = append(sv.Items, item)
+		byClient[g.Principal] = append(byClient[g.Principal], h)
+		if names[g.Principal] == "" {
+			names[g.Principal] = g.Name
+		}
 	}
-	sessions := make([]sessionView, 0, len(bySession))
-	for _, sv := range bySession {
-		sort.Slice(sv.Items, func(i, j int) bool {
-			a, b := sv.Items[i].Badge, sv.Items[j].Badge
-			if a.Risk != b.Risk {
+	out := make([]openView, 0, len(byClient))
+	for id, hs := range byClient {
+		ov := openView{Session: id, Name: names[id], N: len(hs)}
+		if ov.Name == "" {
+			ov.Name = name(id)
+		}
+		first, last, used := hs[0].until, hs[0].until, time.Time{}
+		for _, h := range hs {
+			b := h.item.Badge
+			if b.Access == "read" {
+				ov.Reads++
+			} else {
+				ov.Writes++
+			}
+			switch b.Risk {
+			case "high":
+				ov.Highs++
+			case "medium":
+				ov.Mediums++
+			default:
+				ov.Lows++
+			}
+			if h.until.Before(first) {
+				first = h.until
+			}
+			if h.until.After(last) {
+				last = h.until
+			}
+			if h.used.IsZero() {
+				ov.Unused++
+			} else if h.used.After(used) {
+				used = h.used
+			}
+		}
+		ov.High = ov.Highs > 0
+		ov.FirstEnd, ov.FirstLeft = s.clock(first, now), Short(first.Sub(now))
+		if last.Sub(first) >= time.Minute {
+			ov.LastEnd = s.clock(last, now)
+		}
+		if !used.IsZero() {
+			ov.LastUse = s.tr.T("grant.ago", Short(now.Sub(used)))
+		}
+		// Used last: the latest first.
+		sort.SliceStable(hs, func(i, j int) bool { return hs[i].used.After(hs[j].used) })
+		for _, h := range hs {
+			if !h.used.IsZero() && len(ov.Recent) < recentGrants {
+				ov.Recent = append(ov.Recent, h.item)
+			}
+		}
+		// All: what can change something first, then the riskiest.
+		sort.SliceStable(hs, func(i, j int) bool {
+			a, b := hs[i].item.Badge, hs[j].item.Badge
+			switch {
+			case a.Access != b.Access:
+				return a.Access == "write"
+			case a.Risk != b.Risk:
 				return riskOrder[a.Risk] < riskOrder[b.Risk]
 			}
 			return a.Name < b.Name
 		})
-		sessions = append(sessions, *sv)
-	}
-	sort.Slice(sessions, func(i, j int) bool {
-		if sessions[i].High != sessions[j].High {
-			return sessions[i].High
+		for _, h := range hs {
+			ov.Items = append(ov.Items, h.item)
 		}
-		return sessions[i].Session < sessions[j].Session
+		out = append(out, ov)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		switch {
+		case a.High != b.High:
+			return a.High
+		case (a.Writes > 0) != (b.Writes > 0):
+			return a.Writes > 0
+		}
+		return a.Session < b.Session
 	})
-	return sessions
+	return out
 }
 
 // byClient groups the waiting requests by client, each group oldest

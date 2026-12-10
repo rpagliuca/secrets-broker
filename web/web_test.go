@@ -1061,3 +1061,53 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 		t.Fatalf("the open grant has no chip:\n%s", home)
 	}
 }
+
+// What is open shows as one card for each client, summed up: how much, the
+// flag of what can change something, when it ends, what was used last and
+// what was never used. Requests and open grants do not look alike.
+func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	now := e.server.now()
+	used, usedBefore := now.Add(-2*time.Minute), now.Add(-20*time.Minute)
+	e.fake.grants = []broker.Grant{
+		{Principal: "S-2", Name: "site", Credential: "github", Until: now.Add(30 * time.Minute), LastUse: &usedBefore},
+		{Principal: "S-2", Name: "site", Credential: "git-org", Until: now.Add(2 * time.Hour), LastUse: &used},
+		{Principal: "S-2", Name: "site", Credential: "aws:root", Until: now.Add(2 * time.Hour)},
+		{Principal: "S-3", Name: "reader", Credential: "git-org", Until: now.Add(time.Hour)},
+	}
+	home := e.do("GET", "/", "").Body.String()
+	if strings.Count(home, `<article class="card granted`) != 2 || !strings.Contains(home, "agentes: 2 · permissões: 4") {
+		t.Fatalf("want one card for each client:\n%s", home)
+	}
+	// The client with high risk and write comes first, flagged.
+	site, reader := strings.Index(home, `<article class="card granted has-write high">`), strings.Index(home, `<article class="card granted">`)
+	if site < 0 || reader < site {
+		t.Fatalf("cards out of order (%d, %d):\n%s", site, reader, home)
+	}
+	card := home[site:reader]
+	for _, want := range []string{"✎ tem escrita", `<span class="value">3</span><span class="sub">1 de leitura · 2 de escrita</span>`,
+		`<span class="risk high">1 alto</span>`, `<span class="value">15:30</span><span class="sub">falta 30 min · a última às 17:00</span>`,
+		`<span class="value">há 2 min</span><span class="sub warn">1 de 3 sem uso</span>`, "Ver as 3 permissões"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("the card of S-2 without %q:\n%s", want, card)
+		}
+	}
+	// Used last: the latest first, and never what was not used.
+	recent := card[strings.Index(card, `<div class="recent">`):strings.Index(card, `<details class="all-grants"`)]
+	if a, b := strings.Index(recent, `<span class="secret">git-org</span>`), strings.Index(recent, `<span class="secret">github</span>`); a < 0 || b < a || strings.Contains(recent, "aws:root") {
+		t.Fatalf("used last:\n%s", recent)
+	}
+	rest := home[reader:]
+	if !strings.Contains(rest, "👁 só leitura") || !strings.Contains(rest, "nenhum ainda") || strings.Contains(rest[:strings.Index(rest, "</article>")], `<div class="recent">`) {
+		t.Fatalf("the card of S-3:\n%s", rest)
+	}
+	// A request is told apart: its own zone, tag and way in.
+	if !strings.Contains(home, `<section class="zone zone-waiting">`) || !strings.Contains(home, `<span class="kind-tag request">Pedido · esperando você</span>`) ||
+		!strings.Contains(home, `<span class="kind-tag granted">Abertas agora</span>`) || strings.Index(home, "zone-waiting") > strings.Index(home, "zone-open") {
+		t.Fatalf("requests and open grants are not told apart:\n%s", home)
+	}
+	e.fake.requests, e.fake.grants = nil, nil
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<section class="zone zone-waiting none">`) || strings.Contains(home, "card granted") {
+		t.Fatalf("empty home:\n%s", home)
+	}
+}
