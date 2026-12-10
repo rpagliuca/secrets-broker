@@ -808,6 +808,27 @@ tunnel publishes it. Pages are in English or Brazilian Portuguese
 
 `risks.json` classifies each name as the broker grants it:
 `{"org/aws/prod/read": {"risk": "high", "why": "…", "mfa": "key1 · Issuer (account)", "mfa_enforced_by_provider": true}}`.
+`"access": "read"` marks a name that only reads; one without it can change
+something (`write`). The request page shows what only reads first, apart
+from the rest, each section answered at once; a request with both takes two
+durations, one for each, and the home card counts them.
+
+`"cards"` in the configuration gives some names the look of their service
+(`aws`, `bitbucket` or `github`: its colours and wordmark) and reads the
+parts that matter apart from the full name:
+
+```json
+"cards": [
+  {"kind": "github", "pattern": "{org}/github/{owner}/{repo}/{access}"},
+  {"kind": "aws", "pattern": "{org}/aws/{account}/{role}"}
+]
+```
+
+A placeholder takes one part of the name. `{org}` is whose the credential
+is; `{owner}`, `{repo}`, `{account}`, `{workspace}`, `{project}` and
+`{target}` make the title; any other says what it gives. The first pattern
+that matches a name is used.
+
 `secrets-broker-web registration-code` makes the one-time code to register a
 passkey; `secrets-broker-web store-vault-key` stores the vault key for the
 passkeys enabled to open the vault. A program can embed the panel with

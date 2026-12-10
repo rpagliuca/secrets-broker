@@ -144,6 +144,12 @@
   const approve = document.getElementById("approve");
   if (approve) {
     const durations = [...document.querySelectorAll("button.duration")];
+    // One row of durations for everything ("all"), or, when the request
+    // has credentials that only read and others that can change something,
+    // one row for each ("read", "write"). picked is the choice of each row.
+    const durationRows = [...document.querySelectorAll(".durations")];
+    const split = durationRows.length > 1;
+    const picked = {};
     // With several credentials (one or more requests of the same client),
     // each has three choices: grant, keep open (stays waiting, unanswered)
     // or deny. Only a granted one asks for its one-time code.
@@ -151,14 +157,21 @@
     const credentials = [...new Set(radios.map((r) => r.dataset.credential))];
     const choiceOf = (c) => (radios.find((r) => r.dataset.credential === c && r.checked) || {}).value || "grant";
     const marked = (v) => credentials.filter((c) => choiceOf(c) === v);
+    const kindOf = (c) => {
+      const r = radios.find((r) => r.dataset.credential === c);
+      return r && r.closest(".req-secret").classList.contains("read") ? "read" : "write";
+    };
+    // The rows that count: those of the accesses with something granted.
+    const needed = () => (split ? [...new Set(marked("grant").map(kindOf))] : ["all"]);
     const why = document.getElementById("why");
     const denyButton = document.getElementById("deny-button");
     const denyForm = document.getElementById("deny");
     const ids = denyForm ? [...denyForm.querySelectorAll("input[name=id]")].map((i) => i.value) : [];
-    // Each prefix group sets every credential under it, nested groups
-    // included, and shows the choice they share, or none when they differ.
+    // Each prefix group, and each section (read, write), sets every
+    // credential under it, nested groups included, and shows the choice
+    // they share, or none when they differ.
     const groups = [...document.querySelectorAll(".group-choice")];
-    const under = (g) => [...g.closest(".prefix-group").querySelectorAll(".prefix-body input.choice")];
+    const under = (g) => [...g.closest(".prefix-group, .access-section").querySelectorAll("input.choice")];
     groups.forEach((g) =>
       g.querySelectorAll("button[data-set]").forEach((b) =>
         b.addEventListener("click", () => {
@@ -195,7 +208,17 @@
               ? text("denySome").replace("%d", total - kept).replace("%d", kept)
               : text("denyLabel");
       }
-      const label = approve.dataset.label;
+      const need = needed();
+      durationRows.forEach((row) => {
+        const unused = split && !need.includes(row.dataset.for);
+        row.classList.toggle("unused", unused);
+        const title = row.previousElementSibling;
+        if (title && title.classList.contains("duration-label")) title.classList.toggle("unused", unused);
+      });
+      const ready = need.length > 0 && need.every((k) => picked[k]);
+      // Two durations to say: read and write granted, for different times.
+      const two = ready && need.length === 2 && picked.read.seconds !== picked.write.seconds;
+      const label = ready ? picked[need[0]].label : "";
       // A refusal text with nothing to deny means a refusal: "Approve" is
       // locked so it is not tapped by mistake. With something marked deny
       // the text is for those.
@@ -206,9 +229,15 @@
       } else if (n === 0) {
         approve.textContent = text("markOne");
         approve.disabled = true;
-      } else if (!label) {
+      } else if (!ready) {
         approve.textContent = text("chooseDuration");
         approve.disabled = true;
+      } else if (two) {
+        approve.textContent =
+          n < total
+            ? text("approveTwoSome").replace("%d", n).replace("%d", total).replace("%s", picked.read.label).replace("%s", picked.write.label)
+            : text("approveTwo").replace("%s", picked.read.label).replace("%s", picked.write.label);
+        approve.disabled = false;
       } else {
         approve.textContent =
           total && n < total
@@ -232,18 +261,19 @@
         });
       });
     const choose = (button) => {
-      durations.forEach((b) => b.classList.toggle("chosen", b === button));
-      approve.dataset.seconds = button.dataset.seconds;
-      approve.dataset.label = button.dataset.label;
+      const row = button.closest(".durations");
+      row.querySelectorAll("button.duration").forEach((b) => b.classList.toggle("chosen", b === button));
+      picked[row.dataset.for] = { seconds: Number(button.dataset.seconds), label: button.dataset.label };
       update();
     };
     durations.forEach((b) => b.addEventListener("click", () => choose(b)));
-    const suggested = durations.find((b) => b.classList.contains("chosen"));
-    if (suggested) choose(suggested);
-    else update();
+    // The duration suggested comes chosen, in each row.
+    durations.filter((b) => b.classList.contains("chosen")).forEach(choose);
+    update();
 
     approve.addEventListener("click", async () => {
-      if (busy || !approve.dataset.seconds) return;
+      const need = needed();
+      if (busy || !need.length || !need.every((k) => picked[k])) return;
       busy = true;
       approve.disabled = true;
       try {
@@ -252,7 +282,10 @@
         document.querySelectorAll("input.code").forEach((i) => {
           if (!i.disabled) codes[i.dataset.credential] = i.value.trim();
         });
-        const body = { request: approve.dataset.request, requests: ids, seconds: Number(approve.dataset.seconds), codes };
+        // "seconds" is of what only reads, or of everything; what can
+        // change something has "seconds_write" when it has a row of its own.
+        const body = { request: approve.dataset.request, requests: ids, seconds: picked[need.includes("read") ? "read" : need[0]].seconds, codes };
+        if (need.includes("write")) body.seconds_write = picked.write.seconds;
         // The lists go only when not everything is granted.
         if (credentials.length && marked("grant").length < credentials.length) {
           body.only = marked("grant");

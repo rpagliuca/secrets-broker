@@ -59,6 +59,8 @@ type Server struct {
 	names        SessionNames
 	// risks classify the credentials; one not listed shows as high.
 	risks map[string]Risk
+	// cards give some credentials the look of their service.
+	cards []Card
 	// rotation, brokerConfig and vaultPublicKey serve the vault page.
 	rotation       *Rotation
 	brokerConfig   string
@@ -195,6 +197,7 @@ func (s *Server) badge(name string) badgeView {
 		b.Access = "write"
 	}
 	b.AccessLabel = s.tr.T("access." + b.Access)
+	b.Card = cardFor(s.cards, name)
 	if key, account, ok := strings.Cut(r.MFA, " · "); ok {
 		b.MFAKey, b.MFAAccount = key, account
 	} else {
@@ -247,6 +250,8 @@ type badgeView struct {
 	// MFAKey and MFAAccount split MFA: the key ("yk1") and the account to
 	// look up in the authenticator app. MFACommand copies its code.
 	MFAKey, MFAAccount, MFACommand string
+	// Card is the look of its service, when a card matches the name.
+	Card *cardView
 }
 
 // requestView is what one client waits for: every request of it waiting,
@@ -259,12 +264,31 @@ type requestView struct {
 	// whether one needs a one-time code.
 	Highs, Mediums, Lows int
 	NeedsCode            bool
+	// Reads and Writes count the credentials that only read and those that
+	// can change something; Split says the request has both, and then each
+	// kind takes its own duration.
+	Reads, Writes int
+	Split         bool
 	// Suggested is the duration the client asked for, for the page.
 	Suggested   string
 	Credentials []credentialView
-	// Rows are the credentials grouped by shared prefix, for the request page.
-	Rows      []groupRow
+	// Sections are the credentials for the request page: those that only
+	// read first, then those that can change something, each grouped by
+	// shared prefix. Reviewing what only reads is quicker, and it is not to
+	// be mixed with the rest.
+	Sections  []sectionView
 	Durations []durationView
+}
+
+// Kinds are the two accesses, in the order of the page.
+func (requestView) Kinds() []string { return []string{"read", "write"} }
+
+// sectionView is the credentials of a request of one access, "read" or
+// "write".
+type sectionView struct {
+	Access string
+	N      int
+	Rows   []groupRow
 }
 
 // credentialView is a credential in a request, with the client's reason.
@@ -566,7 +590,18 @@ func (s *Server) requestView(ps []broker.Request, now time.Time) requestView {
 		rv.IDs = append(rv.IDs, p.ID)
 		s.addCredentials(&rv, p)
 	}
-	rv.Rows = groupRows(rv.Credentials)
+	for _, access := range []string{"read", "write"} {
+		var of []credentialView
+		for _, cv := range rv.Credentials {
+			if cv.Badge.Access == access {
+				of = append(of, cv)
+			}
+		}
+		if len(of) > 0 {
+			rv.Sections = append(rv.Sections, sectionView{Access: access, N: len(of), Rows: groupRows(of)})
+		}
+	}
+	rv.Split = rv.Reads > 0 && rv.Writes > 0
 	return rv
 }
 
@@ -582,6 +617,11 @@ func (s *Server) addCredentials(rv *requestView, p broker.Request) {
 			rv.Mediums++
 		default:
 			rv.Lows++
+		}
+		if b.Access == "read" {
+			rv.Reads++
+		} else {
+			rv.Writes++
 		}
 		needs := slices.Contains(p.NeedsCode, c)
 		rv.NeedsCode = rv.NeedsCode || needs
@@ -1077,10 +1117,14 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		// Requests are the ids answered, all of one client; Request is
 		// the one id of a page with a single request.
-		Request  string            `json:"request"`
-		Requests []string          `json:"requests"`
-		Seconds  int64             `json:"seconds"`
-		Codes    map[string]string `json:"codes"`
+		Request  string   `json:"request"`
+		Requests []string `json:"requests"`
+		Seconds  int64    `json:"seconds"`
+		// SecondsWrite, when given, is the duration of the credentials
+		// that can change something; Seconds is then of those that only
+		// read. Without it Seconds is of all.
+		SecondsWrite int64             `json:"seconds_write"`
+		Codes        map[string]string `json:"codes"`
 		// Only lists the credentials granted, when not all; Keep those
 		// left waiting. The rest is refused.
 		Only []string `json:"only"`
@@ -1095,9 +1139,13 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := time.Duration(in.Seconds) * time.Second
-	if !slices.Contains(s.durations, d) {
+	dWrite := time.Duration(in.SecondsWrite) * time.Second
+	if !slices.Contains(s.durations, d) || dWrite != 0 && !slices.Contains(s.durations, dWrite) {
 		replyError(w, http.StatusBadRequest, s.tr.T("approve.bad_duration"))
 		return
+	}
+	if dWrite == d {
+		dWrite = 0
 	}
 	ids := in.Requests
 	if len(ids) == 0 {
@@ -1178,7 +1226,7 @@ func (s *Server) approveBegin(w http.ResponseWriter, r *http.Request) {
 		replyError(w, http.StatusBadRequest, s.tr.T("approve.mark_one"))
 		return
 	}
-	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Duration: d, Codes: codes, Parts: parts, Untouched: untouched, Why: in.Why, NoCooldown: in.NoCooldown && anyRefused})
+	token, options, err := s.passkeys.BeginApproval(emailOf(r), action{Duration: d, WriteDuration: dWrite, Codes: codes, Parts: parts, Untouched: untouched, Why: in.Why, NoCooldown: in.NoCooldown && anyRefused})
 	if err != nil {
 		replyError(w, http.StatusConflict, err.Error())
 		return
@@ -1195,19 +1243,54 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	var first broker.Request
 	var granted, refused, kept, done []string
+	// Which durations were used: Duration for what only reads (usedRead)
+	// or for everything (usedPlain), WriteDuration for what can change
+	// something (usedWrite).
+	usedRead, usedWrite, usedPlain := false, false, false
 	for _, pt := range a.Parts {
 		p, _ := s.request(pt.Request)
 		if first.ID == "" {
 			first = p
 		}
 		if pt.Grants {
-			codes := map[string]string{}
-			for _, c := range p.NeedsCode {
-				if code, ok := a.Codes[c]; ok {
-					codes[c] = code
+			// What this part grants, by access: with a duration of its own
+			// for what can change something, the request is answered in two
+			// steps, first what only reads (the rest kept waiting), then
+			// the rest.
+			var reads, writes []string
+			for _, c := range p.Credentials {
+				if slices.Contains(pt.Keep, c) || len(pt.Only) > 0 && !slices.Contains(pt.Only, c) {
+					continue
+				}
+				if s.badge(c).Access == "read" {
+					reads = append(reads, c)
+				} else {
+					writes = append(writes, c)
 				}
 			}
-			err = s.broker.Approve(pt.Request, a.Duration, codes, pt.Only, pt.Keep, a.Why)
+			codes := func(of []string) map[string]string {
+				out := map[string]string{}
+				for _, c := range p.NeedsCode {
+					if code, ok := a.Codes[c]; ok && slices.Contains(of, c) {
+						out[c] = code
+					}
+				}
+				return out
+			}
+			switch {
+			case a.WriteDuration == 0 || len(writes) == 0:
+				usedRead = usedRead || len(reads) > 0
+				usedPlain = usedPlain || len(writes) > 0
+				err = s.broker.Approve(pt.Request, a.Duration, codes(append(slices.Clone(reads), writes...)), pt.Only, pt.Keep, a.Why)
+			case len(reads) == 0:
+				usedWrite = true
+				err = s.broker.Approve(pt.Request, a.WriteDuration, codes(writes), pt.Only, pt.Keep, a.Why)
+			default:
+				usedRead, usedWrite = true, true
+				if err = s.broker.Approve(pt.Request, a.Duration, codes(reads), reads, append(slices.Clone(pt.Keep), writes...), a.Why); err == nil {
+					err = s.broker.Approve(pt.Request, a.WriteDuration, codes(writes), writes, pt.Keep, a.Why)
+				}
+			}
 		} else {
 			err = s.broker.Deny(pt.Request, pt.Keep, a.Why)
 		}
@@ -1219,7 +1302,7 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 			replyError(w, http.StatusConflict, msg)
 			return
 		}
-		log.Printf("web: %s answered request %s for %s, with a passkey (granted %v, kept %v)", emailOf(r), pt.Request, a.Duration, pt.Grants, pt.Keep)
+		log.Printf("web: %s answered request %s for %s (write: %s), with a passkey (granted %v, kept %v)", emailOf(r), pt.Request, a.Duration, a.WriteDuration, pt.Grants, pt.Keep)
 		for _, c := range p.Credentials {
 			switch {
 			case slices.Contains(pt.Keep, c):
@@ -1233,7 +1316,14 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 		done = append(done, pt.Request)
 	}
 	kept = append(kept, a.Untouched...)
-	notice := s.tr.T("approve.done", Short(a.Duration)) + noticeContext(first, granted) + "."
+	notice := s.tr.T("approve.done", Short(a.Duration))
+	switch {
+	case usedWrite && (usedRead || usedPlain):
+		notice = s.tr.T("approve.done_two", Short(a.Duration), Short(a.WriteDuration))
+	case usedWrite:
+		notice = s.tr.T("approve.done", Short(a.WriteDuration))
+	}
+	notice += noticeContext(first, granted) + "."
 	if len(kept) > 0 {
 		notice += " " + s.tr.T("request.kept", strings.Join(kept, ", "))
 	}

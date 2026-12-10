@@ -7,6 +7,9 @@
   </header>
 
   {{$many := gt (len .Credentials) 1}}
+  {{range .Sections}}
+  <section class="access-section {{.Access}}">
+  <header class="access-head"><span class="access-title"><span class="access {{.Access}}">{{if eq .Access "read"}}👁{{else}}✎{{end}} {{t (printf "section.%s" .Access)}}</span> <span class="count">{{if eq .N 1}}{{t "home.one_secret"}}{{else}}{{t "home.n_secrets" .N}}{{end}} · {{t (printf "section.%s_help" .Access)}}</span></span>{{if and $.HasPasskey (gt .N 1)}}<span class="choice group-choice" role="group"><button type="button" data-set="grant" aria-pressed="true">{{t "request.grant"}}</button><button type="button" data-set="keep" aria-pressed="false">{{t "request.keep"}}</button><button type="button" data-set="deny" aria-pressed="false">{{t "request.refuse"}}</button></span>{{end}}</header>
   {{range .Rows}}{{if .Open}}
   <section class="prefix-group">
   <header class="prefix" title="{{prefixText .Prefix}}">{{$from := .From}}<span class="prefix-text"><span class="path">{{range $i, $part := .Prefix}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}<span class="slash"> /</span></span> <span class="count">{{t "request.n_in_group" .N}}</span></span>{{if and $many $.HasPasskey}}<span class="choice group-choice" role="group"><button type="button" data-set="grant" aria-pressed="true">{{t "request.grant"}}</button><button type="button" data-set="keep" aria-pressed="false">{{t "request.keep"}}</button><button type="button" data-set="deny" aria-pressed="false">{{t "request.refuse"}}</button></span>{{end}}</header>
@@ -18,7 +21,12 @@
   <section class="req-secret {{.Badge.Risk}} {{.Badge.Access}}">
     <p class="risk-line"><span class="badges"><span class="access {{.Badge.Access}}">{{if eq .Badge.Access "read"}}👁{{else}}✎{{end}} {{.Badge.AccessLabel}}</span> <span class="risk {{.Badge.Risk}}">{{t "risk.badge" .Badge.Label}}</span></span>{{if and $many $.HasPasskey}}
       <span class="choice" role="radiogroup" aria-label="{{.Badge.Name}}"><label data-v="grant"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="grant" data-credential="{{.Badge.Name}}" checked>{{t "request.grant"}}</label><label data-v="keep"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="keep" data-credential="{{.Badge.Name}}">{{t "request.keep"}}</label><label data-v="deny"><input type="radio" class="choice" name="choice:{{.Badge.Name}}" value="deny" data-credential="{{.Badge.Name}}">{{t "request.refuse"}}</label></span>{{end}}</p>
-    <p class="secret-name" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}</p>
+    {{with .Badge.Card}}<div class="brand-card kind-{{.Kind}}">
+      <p class="brand-line"><span class="brand-chip">{{.Brand}}</span>{{if .Org}} <span class="brand-org">{{.Org}}</span>{{end}}</p>
+      <p class="brand-title">{{range $i, $part := .Title}}{{if $i}}<span class="slash"> / </span>{{end}}{{$part}}{{end}}</p>
+      {{if .What}}<p class="brand-what">{{.What}}</p>{{end}}
+    </div>{{end}}
+    <p class="secret-name{{if .Badge.Card}} under-card{{end}}" title="{{.Badge.Name}}">{{range $i, $part := .Parts}}{{if $i}}<span class="slash"> / </span>{{end}}<span class="part{{if lt $i $from}} known{{end}}">{{$part}}</span>{{end}}</p>
     <div class="block why-block">
       <span class="label">{{t "request.reason"}}</span>
       {{if .Reason}}<p>{{.Reason}}</p>{{else}}<p class="muted">{{t "request.no_reason"}}</p>{{end}}
@@ -44,14 +52,23 @@
     {{end}}
   </section>
   {{end}}{{end}}{{end}}
+  </section>
+  {{end}}
   <p class="muted">{{t "reason.unverified_all"}}{{if and $many $.HasPasskey}} {{t "request.uncheck_help"}}{{end}}</p>
 
   <section class="decision">
     {{if $.HasPasskey}}
+    {{if .Split}}{{$r := .}}{{range $kind := .Kinds}}
+    <span class="label duration-label {{$kind}}">{{if $r.Suggested}}{{t (printf "request.duration_%s_asked" $kind) $r.Suggested}}{{else}}{{t (printf "request.duration_%s" $kind)}}{{end}}</span>
+    <div class="durations" data-for="{{$kind}}">
+      {{range $r.Durations}}<button type="button" class="duration{{if .Suggested}} chosen{{end}}" data-seconds="{{.Seconds}}" data-label="{{.Label}}">{{.Label}}</button>{{end}}
+    </div>
+    {{end}}{{else}}
     <span class="label">{{if .Suggested}}{{t "request.duration_asked" .Suggested}}{{else}}{{t "request.duration"}}{{end}}</span>
-    <div class="durations">
+    <div class="durations" data-for="all">
       {{range .Durations}}<button type="button" class="duration{{if .Suggested}} chosen{{end}}" data-seconds="{{.Seconds}}" data-label="{{.Label}}">{{.Label}}</button>{{end}}
     </div>
+    {{end}}
     {{else}}<p class="muted">{{t "request.need_passkey_1"}} <a href="/passkey">{{t "request.need_passkey_2"}}</a>.</p>{{end}}
     <label class="label" for="why">{{t "request.why_label"}}</label>
     <textarea id="why" name="why" form="deny" class="why" maxlength="300" rows="2" placeholder="{{t "request.why_placeholder"}}"></textarea>

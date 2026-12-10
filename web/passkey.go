@@ -94,6 +94,9 @@ type part struct {
 type action struct {
 	Kind     string
 	Duration time.Duration
+	// WriteDuration, when not zero, is the duration of the credentials
+	// that can change something, and Duration of those that only read.
+	WriteDuration time.Duration
 	// Codes are the one-time codes typed with the approval.
 	Codes map[string]string
 	// Parts are the requests of one client answered together, each with
