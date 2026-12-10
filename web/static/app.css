@@ -75,7 +75,7 @@ article.focus form button { width: 100%; min-height: 52px; margin-top: 8px; }
 article.focus { border-left: 0; padding-left: 0; }
 article.focus.high { border-left: 0; padding-left: 0; }
 header.who h2 { font-size: 1.2rem; margin: 6px 0 0; }
-.label { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
 /* The choice of each credential: grant, keep open or deny, as one
    segmented control; the group's sets all under it. */
 .choice { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card); }
@@ -132,7 +132,6 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
 header.who, .access-head { max-width: none; padding: 0; justify-content: flex-start; }
 header.who { display: block; margin: 0 0 14px; }
 article.focus { max-width: 30rem; }
-article.focus .label { font-size: .85rem; font-weight: 400; letter-spacing: 0; text-transform: none; margin-bottom: 4px; }
 .access-section { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .access-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .access-head h3 { margin: 0; font-size: 1.05rem; flex: 1; }
@@ -154,10 +153,19 @@ article.focus .label { font-size: .85rem; font-weight: 400; letter-spacing: 0; t
 .piece.small .initials { font-size: .58rem; }
 .perm { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; }
 .perm input.pick { width: 1.3rem; height: 1.3rem; min-height: 0; margin: .08rem 0 0; padding: 0; flex: none; accent-color: var(--text); }
-article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; padding: 0; }
+article.focus .perm details, .perm details, details.granted .perm > details { flex: 1; min-width: 0; border: 0; margin: 0; padding: 0; }
 .perm summary { list-style: none; cursor: pointer; }
+.perm details:not([open]) > summary { margin-bottom: 0; }
 .perm summary::-webkit-details-marker { display: none; }
-.perm-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
+/* Heavy is what can change something: the name of a permission and of its
+   service are bold where it writes and plain where it only reads. */
+.perm-name { display: block; font-weight: 400; overflow-wrap: anywhere; }
+.provider-head strong { font-weight: 400; }
+.access-section.write .perm-name, .access-section.write .provider-head strong { font-weight: 700; }
+.access-head .access-icon svg { display: block; width: 100%; height: 100%; }
+.grant-line { margin: 0; font-size: .88rem; }
+details.granted > .access-section { margin-top: 10px; }
+details.granted > .access-section:first-of-type { border-top: 0; padding-top: 2px; }
 .perm-what { display: block; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
 .perm.off summary { opacity: .5; }
 .perm.denied summary { text-decoration: line-through; }
@@ -180,10 +188,11 @@ article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; paddi
 .perm-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .perm-line .piece { margin-top: .05rem; }
 .perm-id { min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
+.perm-line.write .name { font-weight: 700; }
 .perm-id .what { color: var(--muted); font-size: .88rem; }
 .pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 10px 0 0; }
 .pieces .muted { margin-left: 4px; }
-.open { font-weight: 600; color: var(--text); }
+.open { color: var(--text); }
 
 /* Home: the requests waiting, each a card that leads to its page, then
    what is open, one card for each client: a few lines, to fit many on a
@@ -199,8 +208,8 @@ article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; paddi
 .card.granted { padding: 9px 12px; margin: 8px 0; }
 details.granted > summary { gap: 4px; }
 details.granted[open] > summary { margin-bottom: 6px; }
-.g-row1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.g-row1 .who { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-row1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.g-row1 .who { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .g-row1 .muted { flex: none; }
 .g-row1 .g-until { margin-left: auto; }
 .g-row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }

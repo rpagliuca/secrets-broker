@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -97,6 +98,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /vault/open/finish", s.openFinish)
 	mux.HandleFunc("POST /vault/close", s.closeVault)
 	mux.HandleFunc("GET /live", s.live)
+	// The colours of the owners come from the configuration, as a
+	// stylesheet: the policy below forbids inline styles.
+	mux.HandleFunc("GET /static/orgs.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		io.WriteString(w, orgsCSS(s.orgs))
+	})
 	static, _ := fs.Sub(files, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("POST /revoke", s.revoke)
@@ -266,9 +273,8 @@ type badgeView struct {
 // read. What no card reads shows the sign of its access instead of a mark.
 // Tip says it in words, for whoever points at it.
 type pieceView struct {
-	Access, Brand, Logo, Initials, Org, Tip string
-	Style                                   template.CSS
-	N                                       int
+	Access, Brand, Logo, Initials, Org, OrgClass, Tip string
+	N                                                 int
 }
 
 // pieces sums up permissions as pieces: those that only read first.
@@ -282,7 +288,7 @@ func (s *Server) pieces(badges []badgeView) []pieceView {
 			}
 			p := pieceView{Access: access}
 			if c := b.Card; c != nil {
-				p.Brand, p.Logo, p.Initials, p.Org, p.Style = c.Brand, c.Logo, c.Initials, c.Org, c.Style
+				p.Brand, p.Logo, p.Initials, p.Org, p.OrgClass = c.Brand, c.Logo, c.Initials, c.Org, c.OrgClass
 			}
 			key := p.Brand + "\x00" + p.Org
 			i, ok := at[key]
@@ -589,6 +595,9 @@ type openView struct {
 	Items  []itemView
 	// Pieces sum the grants up: the services, by access.
 	Pieces []pieceView
+	// Sections are the grants as the request page shows a request: what
+	// only reads first, by service and by target.
+	Sections []sectionView
 }
 
 // tail is the last two parts of a name, which tell it apart in a card
@@ -686,6 +695,7 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 			badges = append(badges, h.item.Badge)
 		}
 		ov.Pieces = s.pieces(badges)
+		ov.Sections = groupOpen(slices.Clone(ov.Items))
 		out = append(out, ov)
 	}
 	sort.Slice(out, func(i, j int) bool {

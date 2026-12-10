@@ -1,7 +1,6 @@
 package web
 
 import (
-	"html/template"
 	"sort"
 	"strings"
 )
@@ -12,7 +11,7 @@ import (
 // full name.
 type providerView struct {
 	Kind, Brand, Logo, Initials, Org string
-	Style                            template.CSS
+	OrgClass                         string
 	Targets                          []targetView
 }
 
@@ -27,20 +26,67 @@ type targetView struct {
 	// the line comes open, with the field in sight.
 	NeedsCode bool
 	Creds     []credentialView
+	// Items are the grants in force of the target, on the home page.
+	Items []itemView
 }
 
-// groupProviders sorts the permissions by name and groups them by service
+// member is one permission to group: of a request (cred) or in force (item).
+type member struct {
+	badge badgeView
+	cred  *credentialView
+	item  *itemView
+}
+
+// groupProviders groups the permissions of a request (see groupMembers).
+func groupProviders(creds []credentialView) []providerView {
+	ms := make([]member, len(creds))
+	for i := range creds {
+		ms[i] = member{badge: creds[i].Badge, cred: &creds[i]}
+	}
+	return groupMembers(ms)
+}
+
+// groupOpen groups what a client holds open as the request page does: what
+// only reads first, apart from the rest, by service and by target.
+func groupOpen(items []itemView) []sectionView {
+	var out []sectionView
+	for _, access := range []string{"read", "write"} {
+		var ms []member
+		for i := range items {
+			if items[i].Badge.Access == access {
+				ms = append(ms, member{badge: items[i].Badge, item: &items[i]})
+			}
+		}
+		if len(ms) > 0 {
+			out = append(out, sectionView{Access: access, N: len(ms), Providers: groupMembers(ms)})
+		}
+	}
+	return out
+}
+
+// groupMembers sorts the permissions by name and groups them by service
 // and, within it, by the thing they are of. The services of one owner come
 // together, the owners in the order of their names on the page.
-func groupProviders(creds []credentialView) []providerView {
-	sort.SliceStable(creds, func(i, j int) bool { return creds[i].Badge.Name < creds[j].Badge.Name })
+func groupMembers(ms []member) []providerView {
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].badge.Name < ms[j].badge.Name })
 	var out []providerView
 	var loose []targetView
 	at := map[string]int{}
-	for _, cv := range creds {
-		card := cv.Badge.Card
+	add := func(t *targetView, m member) {
+		if m.cred != nil {
+			t.NeedsCode = t.NeedsCode || m.cred.NeedsCode
+			t.Creds = append(t.Creds, *m.cred)
+		}
+		if m.item != nil {
+			t.Items = append(t.Items, *m.item)
+		}
+	}
+	for _, m := range ms {
+		card := m.badge.Card
 		if card == nil {
-			loose = append(loose, targetView{Title: cv.Badge.Name, NeedsCode: cv.NeedsCode, Creds: []credentialView{cv}})
+			t := targetView{Title: m.badge.Name}
+			add(&t, m)
+			loose = append(loose, t)
 			continue
 		}
 		key := card.Brand + "\x00" + card.Org
@@ -48,7 +94,7 @@ func groupProviders(creds []credentialView) []providerView {
 		if !ok {
 			i = len(out)
 			at[key] = i
-			out = append(out, providerView{Kind: card.Kind, Brand: card.Brand, Logo: card.Logo, Initials: card.Initials, Org: card.Org, Style: card.Style})
+			out = append(out, providerView{Kind: card.Kind, Brand: card.Brand, Logo: card.Logo, Initials: card.Initials, Org: card.Org, OrgClass: card.OrgClass})
 		}
 		title := strings.Join(card.Title, " / ")
 		p := &out[i]
@@ -66,8 +112,7 @@ func groupProviders(creds []credentialView) []providerView {
 			}
 			t.What += card.What
 		}
-		t.NeedsCode = t.NeedsCode || cv.NeedsCode
-		t.Creds = append(t.Creds, cv)
+		add(t, m)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Org != out[j].Org {

@@ -6,7 +6,7 @@
 
 {{template "foot" .}}
 
-{{define "badge"}}<span class="perm-line" title="{{.Name}}"><span class="piece small {{.Access}}"{{if and .Card .Card.Style}} style="{{.Card.Style}}"{{end}}>{{if and .Card .Card.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Card.Logo}}" fill="currentColor"/></svg>{{else if and .Card .Card.Initials}}<span class="initials">{{.Card.Initials}}</span>{{else}}{{template "access-icon" .Access}}{{end}}</span><span class="perm-id">{{if .Card}}{{if not .Card.What}}<span class="what">{{.Card.Brand}}</span> {{end}}<b>{{.Card.Name}}</b>{{if .Card.What}} <span class="what">{{.Card.What}}</span>{{end}}{{else}}<b>{{.Name}}</b>{{end}}</span></span>{{end}}
+{{define "badge"}}<span class="perm-line {{.Access}}" title="{{.Name}}"><span class="piece small {{.Access}}{{if .Card}}{{with .Card.OrgClass}} {{.}}{{end}}{{end}}">{{if and .Card .Card.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Card.Logo}}" fill="currentColor"/></svg>{{else if and .Card .Card.Initials}}<span class="initials">{{.Card.Initials}}</span>{{else}}{{template "access-icon" .Access}}{{end}}</span><span class="perm-id">{{if .Card}}{{if not .Card.What}}<span class="what">{{.Card.Brand}}</span> {{end}}<span class="name">{{.Card.Name}}</span>{{if .Card.What}} <span class="what">{{.Card.What}}</span>{{end}}{{else}}<span class="name">{{.Name}}</span>{{end}}</span></span>{{end}}
 
 {{define "numbers"}}<span class="muted">
   {{if .Open}}<span class="open">{{t "usage.open_until" .Until}}</span> · {{end}}{{t "usage.uses" .Uses}}{{if .Denials}}, {{t "usage.denials" .Denials}}{{end}}{{if .Window}} · {{.Window}}{{end}} · {{t "usage.requests_grants" .Requests .Grants}}</span>{{end}}
@@ -47,17 +47,38 @@
     <span class="g-row2"><span class="pieces">{{range .Pieces}}{{template "piece" .}}{{end}}</span><span><b>{{.N}}</b> {{if eq .N 1}}{{t "home.c_grant"}}{{else}}{{t "home.c_grants"}}{{end}}{{if and .Reads .Writes}} ({{t "home.n_read" .Reads}} · {{t "home.n_write" .Writes}}){{end}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span>{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span>{{t "home.c_never"}}</span>{{end}}</span>
     {{if .Recent}}<span class="g-row3">{{t "home.recent"}}: {{range $i, $r := .Recent}}{{if $i}} · {{end}}<span class="secret" title="{{$r.Badge.Name}}">{{$r.Tail}}</span> {{$r.LastUse}}{{end}}</span>{{end}}
   </summary>
-  {{range .Items}}
-  <details data-key="{{$session}}/{{.Badge.Name}}">
-    <summary>
-      <span>{{template "badge" .Badge}}</span>
-      <span class="muted">{{t "home.grant_line" .Until .Left .LastUse}}</span>
-    </summary>
-    {{if .Reason}}<p class="reason">{{.Reason}}</p>
-    <p class="muted">{{t "reason.unverified"}}</p>
-    {{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
-    <p class="muted">{{t "risk.line" .Badge.Label .Badge.Why}}</p>
-  </details>
+  {{range .Sections}}{{$access := .Access}}
+  <section class="access-section {{.Access}}">
+  {{template "access-head" .}}
+  {{range .Providers}}{{$provider := .}}
+  <div class="provider">
+    {{template "provider-head" (dict "P" . "Access" $access)}}
+    <div class="provider-body">
+    {{range .Targets}}
+    <div class="perm">
+      <details data-key="{{$session}}/{{$access}}/{{$provider.Org}}/{{$provider.Brand}}/{{.Title}}">
+        <summary><span class="perm-name">{{.Title}}</span>{{if .What}}<span class="perm-what">{{.What}}</span>{{end}}</summary>
+        {{range .Items}}
+        <div class="perm-detail">
+          <p class="secret-name">{{.Badge.Name}}</p>
+          <p class="grant-line">{{t "home.grant_line" .Until .Left .LastUse}}</p>
+          <div class="block why-block">
+            <span class="label">{{t "request.reason"}}</span>
+            {{if .Reason}}<p>{{.Reason}}</p>{{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
+          </div>
+          <div class="block because">
+            <span class="label">{{t "request.why_risk" .Badge.Label}}</span>
+            <p>{{.Badge.Why}}</p>
+          </div>
+        </div>
+        {{end}}
+      </details>
+    </div>
+    {{end}}
+    </div>
+  </div>
+  {{end}}
+  </section>
   {{end}}
   <form method="post" action="/revoke" data-confirm="{{t "home.revoke_one_confirm"}}">
     <input type="hidden" name="who" value="{{.Session}}"><button class="danger">{{t "home.revoke_one"}}</button>

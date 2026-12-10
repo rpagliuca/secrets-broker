@@ -118,6 +118,14 @@ type Options struct {
 // parsePages parses the templates with the translator's functions.
 func parsePages(tr *Translator) (*template.Template, error) {
 	return template.New("").Funcs(template.FuncMap{
+		// dict hands a template more than one value: {{template "x" (dict "A" 1 "B" 2)}}.
+		"dict": func(pairs ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(pairs); i += 2 {
+				m[fmt.Sprint(pairs[i])] = pairs[i+1]
+			}
+			return m
+		},
 		"t":    tr.T,
 		"lang": tr.Lang,
 	}).ParseFS(files, "pages/*.html")
