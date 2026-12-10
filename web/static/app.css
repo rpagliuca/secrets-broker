@@ -127,8 +127,7 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
    heads the box so that it reads as the group and not as one more line; the
    section ends with the button that grants it. Few colours: the piece of a service is
    filled where the section can change something and pale where it only
-   reads, in the colour of its owner when the configuration gives it one; a
-   line opens into each permission, with the client's reason. */
+   reads; a line opens into each permission, with the client's reason. */
 header.who, .access-head { max-width: none; padding: 0; justify-content: flex-start; }
 header.who { display: block; margin: 0 0 14px; }
 article.focus { max-width: 30rem; }
@@ -144,10 +143,20 @@ article.focus { max-width: 30rem; }
 .provider-org { color: var(--muted); font-size: .85rem; }
 .piece { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 7px; flex: none; }
 .piece svg { width: 1.1rem; height: 1.1rem; }
-.piece.write { background: var(--org, var(--text)); color: var(--org-text, var(--bg)); }
-.piece.read { background: color-mix(in srgb, var(--org, var(--text)) 16%, var(--card)); color: var(--org, var(--text)); }
+.piece.write { background: var(--text); color: var(--bg); }
+.piece.read { background: var(--border); color: var(--text); }
+/* The colour of an owner is never on the mark of a service. It is on the
+   card: the left edge of a card takes the colours of the owners it holds
+   permissions of, the band of a service is tinted and the owner's name
+   takes the colour. */
+.card.edged { position: relative; padding-left: 20px; }
+.org-edge { display: flex; flex-direction: column; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; border-radius: 12px 0 0 12px; overflow: hidden; }
+.org-edge i { flex: 1; background: var(--org); }
+.provider[class*="org-"] .provider-head { background: color-mix(in srgb, var(--org) 12%, var(--card)); }
+.provider[class*="org-"] .provider-org { color: var(--org); }
 @media (prefers-color-scheme: dark) {
-  .piece.read { color: color-mix(in srgb, var(--org, var(--text)) 55%, #ffffff); }
+  .provider[class*="org-"] .provider-head { background: color-mix(in srgb, var(--org) 24%, var(--card)); }
+  .provider[class*="org-"] .provider-org { color: color-mix(in srgb, var(--org) 45%, #ffffff); }
 }
 .piece .initials { font-size: .72rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
 .piece.small .initials { font-size: .58rem; }

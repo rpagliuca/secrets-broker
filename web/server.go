@@ -331,6 +331,18 @@ func (s *Server) pieces(badges []badgeView) []pieceView {
 	return out
 }
 
+// orgClasses are the classes of the owners among some pieces, each once.
+func orgClasses(pieces []pieceView) []string {
+	var out []string
+	for _, p := range pieces {
+		if p.OrgClass != "" && !slices.Contains(out, p.OrgClass) {
+			out = append(out, p.OrgClass)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // requestView is what one client waits for: every request of it waiting,
 // answered together. ID is the oldest, IDs all of them.
 type requestView struct {
@@ -356,8 +368,10 @@ type requestView struct {
 	// starts working while the rest waits.
 	Sections  []sectionView
 	Durations []durationView
-	// Pieces sum the request up on the home page.
+	// Pieces sum the request up on the home page; Orgs are the classes of
+	// the owners among them, for the edge of the card.
 	Pieces []pieceView
+	Orgs   []string
 }
 
 // Kinds are the two accesses, in the order of the page.
@@ -593,8 +607,10 @@ type openView struct {
 	// Recent are the grants used last, the latest first; Items, all.
 	Recent []itemView
 	Items  []itemView
-	// Pieces sum the grants up: the services, by access.
+	// Pieces sum the grants up: the services, by access; Orgs are the
+	// classes of the owners among them, for the edge of the card.
 	Pieces []pieceView
+	Orgs   []string
 	// Sections are the grants as the request page shows a request: what
 	// only reads first, by service and by target.
 	Sections []sectionView
@@ -695,6 +711,7 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 			badges = append(badges, h.item.Badge)
 		}
 		ov.Pieces = s.pieces(badges)
+		ov.Orgs = orgClasses(ov.Pieces)
 		ov.Sections = groupOpen(slices.Clone(ov.Items))
 		out = append(out, ov)
 	}
@@ -787,6 +804,7 @@ func (s *Server) requestView(ps []broker.Request, now time.Time) requestView {
 		badges = append(badges, cv.Badge)
 	}
 	rv.Pieces = s.pieces(badges)
+	rv.Orgs = orgClasses(rv.Pieces)
 	return rv
 }
 
