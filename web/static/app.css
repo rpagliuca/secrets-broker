@@ -12,9 +12,12 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
 header, main, footer { max-width: 44rem; margin: 0 auto; padding: 0 16px; }
 header { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; padding-bottom: 12px; }
-header .brand { font-weight: 700; color: var(--text); text-decoration: none; }
+header .brand { font-weight: 700; color: var(--text); text-decoration: none; white-space: nowrap; }
+nav { text-align: right; }
+nav a { text-decoration: none; }
+nav.tabs a { text-decoration: underline; }
 nav a { margin-left: 16px; }
-a { color: var(--action); }
+a { color: var(--text); }
 h2 { font-size: 1.05rem; margin: 28px 0 10px; }
 h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
 footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bottom: 32px; }
@@ -29,10 +32,6 @@ ul.lines { list-style: none; margin: 0; padding: 0; }
 ul.lines li { padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 ul.lines li:first-child { border-top: 0; }
 .when { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
-.tag { font-size: .8rem; font-weight: 600; margin-right: 6px; }
-.tag.granted { color: var(--ok); }
-.tag.denied { color: var(--danger); }
-.tag.pending { color: var(--pending); }
 .blocked { color: var(--danger); }
 .target { font-family: ui-monospace, monospace; font-size: .82rem; }
 table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
@@ -40,7 +39,7 @@ td { padding: 5px 0; border-top: 1px solid var(--border); vertical-align: top; o
 td.right { text-align: right; white-space: nowrap; padding-left: 10px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 button { font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
-button.suggested { background: var(--action); border-color: var(--action); color: var(--action-text); font-weight: 600; }
+button.suggested { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 button.danger { color: var(--danger); border-color: var(--danger); }
 button:disabled { opacity: .5; }
 summary { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
@@ -50,19 +49,14 @@ input:not([type=hidden]) { display: block; width: 100%; font: inherit; min-heigh
 code { font-size: .85rem; overflow-wrap: anywhere; }
 .period { margin-top: 28px; }
 
-.card.high { border-left: 5px solid var(--danger); }
-.risk { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; vertical-align: 1px; }
-.risk.high { background: var(--danger); border-color: var(--danger); color: var(--card); }
-.risk.medium { border-color: var(--pending); color: var(--pending); }
 .secret { font-family: ui-monospace, monospace; font-size: .86rem; overflow-wrap: anywhere; }
-.open { color: var(--ok); font-weight: 600; }
 ul.credentials { list-style: none; padding-left: 0; }
 ul.credentials li { padding: 6px 0; border-top: 1px solid var(--border); }
 ul.credentials li:first-child { border-top: 0; }
 article details { border-top: 1px solid var(--border); padding: 8px 0; }
 article details:first-of-type { margin-top: 8px; }
 .tabs { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.reason { margin: 8px 0 2px; padding: 8px 10px; border-left: 3px solid var(--action); background: var(--bg); border-radius: 6px; overflow-wrap: anywhere; }
+.reason { margin: 8px 0 2px; padding: 8px 10px; border-left: 3px solid var(--border); background: var(--bg); border-radius: 6px; overflow-wrap: anywhere; }
 label.mfa { margin: 10px 0 2px; font-size: .9rem; }
 label.mfa input { max-width: 12rem; font-size: 1.2rem; letter-spacing: .15em; }
 ol.steps { padding-left: 20px; }
@@ -70,23 +64,18 @@ ol.steps li { margin-bottom: 14px; }
 nav a { margin-left: 12px; }
 a.card { display: block; color: inherit; text-decoration: none; }
 a.card:active { opacity: .7; }
-.counts { margin: 6px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 article.focus { padding-bottom: 24px; }
 article.focus.high { border-left: 5px solid var(--danger); padding-left: 12px; }
 article.focus h2 { font-size: 1.25rem; margin: 8px 0 2px; overflow-wrap: anywhere; }
 article.focus .buttons button { flex: 1 1 28%; min-height: 56px; font-size: 1.05rem; }
 article.focus form button { width: 100%; min-height: 52px; margin-top: 8px; }
-.mfa-path { display: block; margin: 4px 0; padding: 6px 10px; border-radius: 6px; background: var(--bg); border-left: 3px solid var(--pending); font-weight: 600; overflow-wrap: anywhere; }
+.mfa-path { display: block; margin: 4px 0; padding: 6px 10px; border-radius: 6px; background: var(--bg); border-left: 3px solid var(--border); font-weight: 600; overflow-wrap: anywhere; }
 
 /* Request page: each part with its own look. */
 article.focus { border-left: 0; padding-left: 0; }
 article.focus.high { border-left: 0; padding-left: 0; }
-.who h2 { font-size: 1.2rem; margin: 6px 0 0; }
-.who { margin-bottom: 14px; }
+header.who h2 { font-size: 1.2rem; margin: 6px 0 0; }
 .label { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
-.access { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
-.access.write { background: var(--write); color: var(--card); border: 1px solid var(--write); }
-.access.read { color: var(--read); border: 1px dashed var(--read); }
 /* The choice of each credential: grant, keep open or deny, as one
    segmented control; the group's sets all under it. */
 .choice { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--card); }
@@ -94,8 +83,7 @@ article.focus.high { border-left: 0; padding-left: 0; }
 .choice label + label, .choice button + button { border-left: 1px solid var(--border); }
 .choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .choice label:has(input:focus-visible) { outline: 2px solid var(--action); outline-offset: -2px; }
-.choice label[data-v=grant]:has(input:checked), .choice button[data-set=grant][aria-pressed=true] { background: var(--ok); color: var(--card); }
-.choice label[data-v=keep]:has(input:checked), .choice button[data-set=keep][aria-pressed=true] { background: var(--pending); color: var(--card); }
+.choice label[data-v=grant]:has(input:checked), .choice label[data-v=keep]:has(input:checked) { background: var(--text); color: var(--bg); }
 .choice label[data-v=deny]:has(input:checked), .choice button[data-set=deny][aria-pressed=true] { background: var(--danger); color: var(--card); }
 .secret-name { margin: 0 0 10px; overflow-wrap: anywhere; }
 .secret-name { font-family: ui-monospace, monospace; font-size: 1.05rem; font-weight: 700; line-height: 1.5; }
@@ -175,49 +163,44 @@ article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; paddi
 .access-section.write > button.approve { background: var(--card); color: var(--text); }
 .decision form { margin: 0; }
 
-/* The wordmark of a service, on the home page: its colours. */
-.kind-github { --brand: #24292f; --brand-text: #ffffff; }
-.kind-bitbucket { --brand: #0052cc; --brand-text: #ffffff; }
-.kind-aws { --brand: #232f3e; --brand-text: #ff9900; }
-@media (prefers-color-scheme: dark) {
-  .kind-github { --brand: #f0f6fc; --brand-text: #24292f; }
-  .kind-bitbucket { --brand: #4c9aff; --brand-text: #091e42; }
-  .kind-aws { --brand: #ff9900; --brand-text: #232f3e; }
-}
-.brand-chip { display: inline-block; background: var(--brand); color: var(--brand-text); font-size: .74rem; font-weight: 800; letter-spacing: .02em; padding: 1px 8px; border-radius: 4px; white-space: nowrap; vertical-align: 1px; }
 
-/* Home: a request waiting for an answer and what is already open must not
-   be confused. Requests live in an amber, dashed zone and each is one
-   amber-edged card that leads to the review; what is open lives under a
-   green rule, one card for each client: a few lines, to fit many on a
-   phone, that open into the list of the grants. */
+/* One look on every page. A permission is a small piece and its name: the
+   piece is the mark of its service, or the sign of its access when no card
+   reads the name; filled where it can change something, pale where it only
+   reads. No tags, no capitals and no colour codes: colour is left to what
+   denies or revokes. */
+.piece.small { width: 1.35rem; height: 1.35rem; border-radius: 5px; }
+.piece.small svg { width: .85rem; height: .85rem; }
+.perm-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.perm-line .piece { margin-top: .05rem; }
+.perm-id { min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
+.perm-id .what { color: var(--muted); font-size: .88rem; }
+.pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 10px 0 0; }
+.pieces .muted { margin-left: 4px; }
+.open { font-weight: 600; color: var(--text); }
+
+/* Home: the requests waiting, each a card that leads to its page, then
+   what is open, one card for each client: a few lines, to fit many on a
+   phone, that open into the list of the permissions. */
 .zone { margin-top: 22px; }
-.zone > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; }
-.zone > h2 .n { font-size: .8rem; font-weight: 600; color: var(--muted); }
-.zone-waiting { padding: 12px 12px 6px; border-radius: 14px; border: 2px dashed var(--pending); background: color-mix(in srgb, var(--pending) 11%, var(--bg)); }
-.zone-waiting > h2 { color: var(--pending); }
-.zone-waiting > h2 .n { color: var(--card); background: var(--pending); border-radius: 999px; padding: 0 9px; font-weight: 800; }
-.zone-waiting.none { padding: 10px 12px 2px; border: 1px dashed var(--border); background: transparent; }
-.zone-waiting.none > h2 { color: var(--muted); }
-.zone-open { padding-top: 10px; border-top: 4px solid var(--ok); }
-.kind-line { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.kind-tag { display: inline-block; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
-.kind-tag.request { background: var(--pending); color: var(--card); }
-.card.pending, .card.pending.high { border: 2px solid var(--pending); border-left: 8px solid var(--pending); }
-.card.pending .go { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--action); color: var(--action-text); font-weight: 700; text-align: center; }
-.card.granted, .card.granted.high { border: 1px solid var(--border); border-left: 4px solid var(--ok); padding: 7px 12px; margin: 6px 0; }
-.card.granted.has-write, .card.granted.has-write.high { border-left-color: var(--write); }
-details.granted > summary { gap: 2px; }
+.zone > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 8px; }
+.zone > h2 .n { font-size: .9rem; font-weight: 400; color: var(--muted); }
+.zone-open { padding-top: 16px; border-top: 1px solid var(--border); }
+.card.pending { border-color: var(--text); }
+.s-row1 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.s-row1 .muted { flex: none; }
+.card.pending .go { margin: 12px 0 0; padding: 11px 12px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 700; text-align: center; }
+.card.granted { padding: 9px 12px; margin: 8px 0; }
+details.granted > summary { gap: 4px; }
 details.granted[open] > summary { margin-bottom: 6px; }
-.g-row1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-row1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .g-row1 .who { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-row1 .muted { flex: none; }
-.g-row1 .access { flex: none; margin-left: auto; font-size: .66rem; padding: 1px 7px; }
-.g-row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.g-row1 .g-until { margin-left: auto; }
+.g-row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .g-row2 b { color: var(--text); }
-.g-row2 .risk { font-size: .68rem; padding: 0 6px; }
-.g-row2 .warn { color: var(--pending); font-weight: 700; }
+.g-row2 .pieces { margin: 0; }
 .g-row3 { font-size: .76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-row3 .secret { font-size: .76rem; color: var(--text); }
+.g-row3 .secret { font-family: inherit; font-size: .76rem; color: var(--text); }
 details.granted > details { border-top: 1px solid var(--border); padding: 8px 0; }
 details.granted > form button { min-height: 36px; padding: 4px 12px; font-size: .85rem; margin: 4px 0; }

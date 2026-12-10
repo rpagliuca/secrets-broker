@@ -52,6 +52,9 @@ func validateCards(cards []Card) error {
 	return nil
 }
 
+// Name is the title as one text: "owner / repository".
+func (c cardView) Name() string { return strings.Join(c.Title, " / ") }
+
 // cardFor reads a name through the first card whose pattern it matches;
 // nil when none does.
 func cardFor(cards []Card, name string) *cardView {

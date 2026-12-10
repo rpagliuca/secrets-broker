@@ -1069,8 +1069,9 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 		}
 	}
 	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/aws/prod/role-read", Until: e.server.now().Add(time.Hour)}}
-	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="brand-chip kind-aws">AWS</span>`) {
-		t.Fatalf("the open grant has no chip:\n%s", home)
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="piece write" title="AWS · 1 de escrita"><svg`) ||
+		!strings.Contains(home, `<span class="perm-id"><b>prod</b> <span class="what">role-read</span></span>`) {
+		t.Fatalf("the open grant has no piece of its service:\n%s", home)
 	}
 }
 
@@ -1093,14 +1094,15 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 	if strings.Count(home, `<details class="card granted`) != 2 || !strings.Contains(home, "agentes: 2 · permissões: 4") {
 		t.Fatalf("want one card for each client:\n%s", home)
 	}
-	// The client with high risk and write comes first, flagged.
-	site, reader := strings.Index(home, `<details class="card granted has-write high" data-key="S-2/*">`), strings.Index(home, `<details class="card granted" data-key="S-3/*">`)
+	// The client with high risk and write comes first.
+	site, reader := strings.Index(home, `<details class="card granted" data-key="S-2/*">`), strings.Index(home, `<details class="card granted" data-key="S-3/*">`)
 	if site < 0 || reader < site {
 		t.Fatalf("cards out of order (%d, %d):\n%s", site, reader, home)
 	}
 	summary := home[site : site+strings.Index(home[site:], "</summary>")]
-	for _, want := range []string{"✎ tem escrita", `<b>3</b> permissões (1 👁 · 2 ✎)`, `<span class="risk high">1 alto</span>`,
-		"<span>até 15:30 (falta 30 min)</span>", "<span>uso há 2 min</span>", `<span class="warn">1 sem uso</span>`,
+	for _, want := range []string{`<span class="piece read" title="1 de leitura">`, `<span class="piece write" title="2 de escrita">`,
+		`<b>3</b> permissões (1 de leitura · 2 de escrita)`, `<span class="muted g-until">até 15:30 (falta 30 min)</span>`,
+		"<span>uso há 2 min</span>", "<span>1 sem uso</span>",
 		`usadas por último: <span class="secret" title="org/git/app/read">app/read</span> há 2 min · <span class="secret" title="github">github</span> há 20 min`} {
 		if !strings.Contains(summary, want) {
 			t.Fatalf("the card of S-2 without %q:\n%s", want, summary)
@@ -1115,11 +1117,16 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 	}
 	rest := home[reader:]
 	rest = rest[:strings.Index(rest, "</summary>")]
-	if !strings.Contains(rest, "👁 só leitura") || !strings.Contains(rest, `<b>1</b> permissão</span>`) || !strings.Contains(rest, `<span class="warn">sem uso ainda</span>`) || strings.Contains(rest, "g-row3") {
+	if !strings.Contains(rest, `<span class="piece read" title="1 de leitura">`) || strings.Contains(rest, "piece write") || !strings.Contains(rest, `<b>1</b> permissão</span>`) ||
+		!strings.Contains(rest, "<span>sem uso ainda</span>") || strings.Contains(rest, "g-row3") {
 		t.Fatalf("the card of S-3:\n%s", rest)
 	}
-	// A request is told apart: its own zone, tag and way in.
-	if !strings.Contains(home, `<section class="zone zone-waiting">`) || !strings.Contains(home, `<span class="kind-tag request">Pedido · esperando você</span>`) ||
+	// A request is told apart: its own zone, above, and its way in. No
+	// page shows a tag in capitals or a risk chip.
+	if strings.Contains(home, `class="risk`) || strings.Contains(home, `class="access `) || strings.Contains(home, "kind-tag") {
+		t.Fatalf("a tag of the old look is left:\n%s", home)
+	}
+	if !strings.Contains(home, `<section class="zone zone-waiting">`) || !strings.Contains(home, `<p class="go">Ler e decidir ›</p>`) ||
 		strings.Index(home, "zone-waiting") > strings.Index(home, "zone-open") {
 		t.Fatalf("requests and open grants are not told apart:\n%s", home)
 	}
