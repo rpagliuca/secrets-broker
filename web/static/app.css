@@ -210,7 +210,8 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
 /* Home: a request waiting for an answer and what is already open must not
    be confused. Requests live in an amber, dashed zone and each is one
    amber-edged card that leads to the review; what is open lives under a
-   green rule, one card for each client, with its numbers. */
+   green rule, one card for each client: a few lines, to fit many on a
+   phone, that open into the list of the grants. */
 .zone { margin-top: 22px; }
 .zone > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; }
 .zone > h2 .n { font-size: .8rem; font-weight: 600; color: var(--muted); }
@@ -219,23 +220,25 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
 .zone-waiting > h2 .n { color: var(--card); background: var(--pending); border-radius: 999px; padding: 0 9px; font-weight: 800; }
 .zone-waiting.none { padding: 10px 12px 2px; border: 1px dashed var(--border); background: transparent; }
 .zone-waiting.none > h2 { color: var(--muted); }
-.zone-open { padding-top: 12px; border-top: 4px solid var(--ok); }
+.zone-open { padding-top: 10px; border-top: 4px solid var(--ok); }
 .kind-line { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .kind-tag { display: inline-block; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
 .kind-tag.request { background: var(--pending); color: var(--card); }
-.kind-tag.granted { background: var(--ok); color: var(--card); }
 .card.pending, .card.pending.high { border: 2px solid var(--pending); border-left: 8px solid var(--pending); }
 .card.pending .go { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--action); color: var(--action-text); font-weight: 700; text-align: center; }
-.card.granted, .card.granted.high { border: 1px solid var(--border); border-top: 4px solid var(--ok); }
-.kind-line .access { font-size: .78rem; padding: 2px 9px; }
-.metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
-.metric { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); }
-.metric .value { font-size: 1.15rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.metric .value.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 1.45rem; }
-.metric .sub { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
-.metric .sub.warn { color: var(--pending); font-weight: 700; }
-.recent ul { list-style: none; margin: 2px 0 6px; padding: 0; }
-.recent li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid var(--border); }
-.recent li:first-child { border-top: 0; }
-details.all-grants > summary { font-weight: 600; color: var(--action); }
-details.all-grants > details { margin-left: 4px; }
+.card.granted, .card.granted.high { border: 1px solid var(--border); border-left: 4px solid var(--ok); padding: 7px 12px; margin: 6px 0; }
+.card.granted.has-write, .card.granted.has-write.high { border-left-color: var(--write); }
+details.granted > summary { gap: 2px; }
+details.granted[open] > summary { margin-bottom: 6px; }
+.g-row1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-row1 .who { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-row1 .muted { flex: none; }
+.g-row1 .access { flex: none; margin-left: auto; font-size: .66rem; padding: 1px 7px; }
+.g-row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.g-row2 b { color: var(--text); }
+.g-row2 .risk { font-size: .68rem; padding: 0 6px; }
+.g-row2 .warn { color: var(--pending); font-weight: 700; }
+.g-row3 { font-size: .76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-row3 .secret { font-size: .76rem; color: var(--text); }
+details.granted > details { border-top: 1px solid var(--border); padding: 8px 0; }
+details.granted > form button { min-height: 36px; padding: 4px 12px; font-size: .85rem; margin: 4px 0; }

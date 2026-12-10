@@ -328,6 +328,7 @@ type itemView struct {
 	Open                            bool
 	Until, Left, Window             string
 	LastUse                         string // "3 min ago" or "none yet", for the grant in force
+	Tail                            string // the end of the name, for a line with little room
 	Reason                          string // the client's, for the grant in force
 	Requests, Grants, Uses, Denials int
 	Lines                           []lineView
@@ -496,7 +497,8 @@ func (s *Server) usage(w http.ResponseWriter, r *http.Request) {
 
 // openView is what one client holds open now, summed up for its card on
 // the home page: how much, whether any of it can change something, how
-// risky, when it ends and what was used last.
+// risky, when it ends and what was used last. The card is a few lines, to
+// fit many on a phone; it opens into the list of the grants.
 type openView struct {
 	Session, Name string
 	High          bool
@@ -505,8 +507,8 @@ type openView struct {
 	N, Reads, Writes     int
 	Highs, Mediums, Lows int
 	// FirstEnd and FirstLeft are when the first grant ends and how long
-	// until then; LastEnd is when the last one ends, when not together.
-	FirstEnd, FirstLeft, LastEnd string
+	// until then.
+	FirstEnd, FirstLeft string
 	// LastUse is how long ago any of it was used, empty when none was yet;
 	// Unused counts the grants never used.
 	LastUse string
@@ -514,6 +516,16 @@ type openView struct {
 	// Recent are the grants used last, the latest first; Items, all.
 	Recent []itemView
 	Items  []itemView
+}
+
+// tail is the last two parts of a name, which tell it apart in a card
+// where the whole name does not fit.
+func tail(name string) string {
+	parts := strings.Split(name, "/")
+	if len(parts) > 2 {
+		parts = parts[len(parts)-2:]
+	}
+	return strings.Join(parts, "/")
 }
 
 // recentGrants is how many of the grants used last a card shows.
@@ -530,7 +542,7 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 	names := map[string]string{}
 	for _, g := range grants {
 		item := itemView{Badge: s.badge(g.Credential), Open: true, Until: s.clock(g.Until, now), Left: Short(g.Until.Sub(now)),
-			Reason: g.Reason, LastUse: s.tr.T("grant.no_use_yet")}
+			Reason: g.Reason, LastUse: s.tr.T("grant.no_use_yet"), Tail: tail(g.Credential)}
 		h := held{item: item, until: g.Until}
 		if g.LastUse != nil {
 			h.item.LastUse = s.tr.T("grant.ago", Short(now.Sub(*g.LastUse)))
@@ -547,7 +559,7 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 		if ov.Name == "" {
 			ov.Name = name(id)
 		}
-		first, last, used := hs[0].until, hs[0].until, time.Time{}
+		first, used := hs[0].until, time.Time{}
 		for _, h := range hs {
 			b := h.item.Badge
 			if b.Access == "read" {
@@ -566,9 +578,6 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 			if h.until.Before(first) {
 				first = h.until
 			}
-			if h.until.After(last) {
-				last = h.until
-			}
 			if h.used.IsZero() {
 				ov.Unused++
 			} else if h.used.After(used) {
@@ -577,9 +586,6 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 		}
 		ov.High = ov.Highs > 0
 		ov.FirstEnd, ov.FirstLeft = s.clock(first, now), Short(first.Sub(now))
-		if last.Sub(first) >= time.Minute {
-			ov.LastEnd = s.clock(last, now)
-		}
 		if !used.IsZero() {
 			ov.LastUse = s.tr.T("grant.ago", Short(now.Sub(used)))
 		}
