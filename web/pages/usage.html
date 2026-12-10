@@ -17,7 +17,7 @@
 <h2>{{t "usage.title_secret"}}</h2>
 {{if not .Secrets}}<p class="empty">{{t "usage.none_secret"}}</p>{{end}}
 {{range .Secrets}}
-<article class="card{{if eq .Badge.Risk "high"}} high{{end}}">
+<article class="card">
   <h3>{{template "badge" .Badge}}</h3>
   <p class="muted">{{.Badge.Why}}</p>
   <p class="muted">{{t "usage.uses" .Uses}}{{if .Denials}}, {{t "usage.denials" .Denials}}{{end}} · {{t "usage.n_clients" (len .Items)}}{{if .Open}} · {{t "usage.open_in" .Open}}{{end}}</p>
@@ -48,7 +48,7 @@
 <h2>{{t "usage.title_client"}}</h2>
 {{if not .Sessions}}<p class="empty">{{t "usage.none_client"}}</p>{{end}}
 {{range .Sessions}}
-<article class="card{{if .High}} high{{end}}">
+<article class="card">
   <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
   <p class="muted">{{.Session}}{{if .State}} · {{.State}}{{end}}{{if .Last}} · {{t "usage.last_activity" .Last}}{{end}}</p>
   {{range .Items}}

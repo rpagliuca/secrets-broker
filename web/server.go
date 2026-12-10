@@ -257,6 +257,51 @@ type badgeView struct {
 	Card *cardView
 }
 
+// pieceView is the mark of a service in a summary, once for each access:
+// filled where the permissions can change something, pale where they only
+// read. What no card reads shows the sign of its access instead of a mark.
+// Tip says it in words, for whoever points at it.
+type pieceView struct {
+	Access, Brand, Logo, Tip string
+	N                        int
+}
+
+// pieces sums up permissions as pieces: those that only read first.
+func (s *Server) pieces(badges []badgeView) []pieceView {
+	var out []pieceView
+	for _, access := range []string{"read", "write"} {
+		at := map[string]int{}
+		for _, b := range badges {
+			if b.Access != access {
+				continue
+			}
+			brand, logo := "", ""
+			if b.Card != nil {
+				brand, logo = b.Card.Brand, b.Card.Logo
+			}
+			i, ok := at[brand]
+			if !ok {
+				i = len(out)
+				at[brand] = i
+				out = append(out, pieceView{Access: access, Brand: brand, Logo: logo})
+			}
+			out[i].N++
+		}
+	}
+	for i := range out {
+		p := &out[i]
+		if p.Access == "read" {
+			p.Tip = s.tr.T("home.n_read", p.N)
+		} else {
+			p.Tip = s.tr.T("home.n_write", p.N)
+		}
+		if p.Brand != "" {
+			p.Tip = p.Brand + " · " + p.Tip
+		}
+	}
+	return out
+}
+
 // requestView is what one client waits for: every request of it waiting,
 // answered together. ID is the oldest, IDs all of them.
 type requestView struct {
@@ -282,6 +327,8 @@ type requestView struct {
 	// starts working while the rest waits.
 	Sections  []sectionView
 	Durations []durationView
+	// Pieces sum the request up on the home page.
+	Pieces []pieceView
 }
 
 // Kinds are the two accesses, in the order of the page.
@@ -517,6 +564,8 @@ type openView struct {
 	// Recent are the grants used last, the latest first; Items, all.
 	Recent []itemView
 	Items  []itemView
+	// Pieces sum the grants up: the services, by access.
+	Pieces []pieceView
 }
 
 // tail is the last two parts of a name, which tell it apart in a card
@@ -608,9 +657,12 @@ func (s *Server) openGrants(grants []broker.Grant, name func(string) string, now
 			}
 			return a.Name < b.Name
 		})
+		var badges []badgeView
 		for _, h := range hs {
 			ov.Items = append(ov.Items, h.item)
+			badges = append(badges, h.item.Badge)
 		}
+		ov.Pieces = s.pieces(badges)
 		out = append(out, ov)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -697,6 +749,11 @@ func (s *Server) requestView(ps []broker.Request, now time.Time) requestView {
 		}
 	}
 	rv.Split = rv.Reads > 0 && rv.Writes > 0
+	var badges []badgeView
+	for _, cv := range rv.Credentials {
+		badges = append(badges, cv.Badge)
+	}
+	rv.Pieces = s.pieces(badges)
 	return rv
 }
 

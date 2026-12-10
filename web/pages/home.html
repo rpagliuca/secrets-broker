@@ -6,7 +6,7 @@
 
 {{template "foot" .}}
 
-{{define "badge"}}<span class="risk {{.Risk}}" title="{{.Why}}">{{t "risk.badge" .Label}}</span> <span class="access {{.Access}}">{{if eq .Access "read"}}👁{{else}}✎{{end}} {{.AccessLabel}}</span>{{with .Card}} <span class="brand-chip kind-{{.Kind}}">{{.Brand}}</span>{{end}} <span class="secret">{{.Name}}</span>{{end}}
+{{define "badge"}}<span class="perm-line" title="{{.Name}}"><span class="piece small {{.Access}}">{{if and .Card .Card.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Card.Logo}}" fill="currentColor"/></svg>{{else}}{{template "access-icon" .Access}}{{end}}</span><span class="perm-id">{{if .Card}}<b>{{.Card.Name}}</b>{{if .Card.What}} <span class="what">{{.Card.What}}</span>{{end}}{{else}}<b>{{.Name}}</b>{{end}}</span></span>{{end}}
 
 {{define "numbers"}}<span class="muted">
   {{if .Open}}<span class="open">{{t "usage.open_until" .Until}}</span> · {{end}}{{t "usage.uses" .Uses}}{{if .Denials}}, {{t "usage.denials" .Denials}}{{end}}{{if .Window}} · {{.Window}}{{end}} · {{t "usage.requests_grants" .Requests .Grants}}</span>{{end}}
@@ -27,19 +27,10 @@
 <h2>{{t "home.waiting"}}{{if .Requests}} <span class="n">{{len .Requests}}</span>{{end}}</h2>
 {{if not .Requests}}<p class="empty">{{t "home.no_waiting"}}</p>{{end}}
 {{range .Requests}}
-<a class="card pending summary-card{{if .High}} high{{end}}" href="/request/{{.ID}}">
-  <p class="kind-line"><span class="kind-tag request">{{t "home.tag_request"}}</span> <span class="muted">{{t "home.ago" .Ago}}</span></p>
-  <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
-  <p class="muted">{{.Session}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
-  <p class="counts">
-    {{if eq (len .Credentials) 1}}{{t "home.one_secret"}}{{else}}{{t "home.n_secrets" (len .Credentials)}}{{end}}
-    {{if .Reads}}<span class="access read">👁 {{t "home.n_read" .Reads}}</span>{{end}}
-    {{if .Writes}}<span class="access write">✎ {{t "home.n_write" .Writes}}</span>{{end}}
-    {{if .Highs}}<span class="risk high">{{t "home.n_high" .Highs}}</span>{{end}}
-    {{if .Mediums}}<span class="risk medium">{{t "home.n_medium" .Mediums}}</span>{{end}}
-    {{if .Lows}}<span class="risk low">{{t "home.n_low" .Lows}}</span>{{end}}
-    {{if .NeedsCode}}<span class="risk medium">{{t "home.needs_code"}}</span>{{end}}
-  </p>
+<a class="card pending summary-card" href="/request/{{.ID}}">
+  <div class="s-row1"><h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3><span class="muted">{{t "home.ago" .Ago}}</span></div>
+  <p class="muted">{{.Session}} · {{if eq (len .Credentials) 1}}{{t "request.asks_one"}}{{else}}{{t "request.asks_n" (len .Credentials)}}{{end}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
+  <p class="pieces">{{range .Pieces}}{{template "piece" .}}{{end}}<span class="muted">{{if .Reads}}{{t "home.n_read" .Reads}}{{end}}{{if and .Reads .Writes}} · {{end}}{{if .Writes}}{{t "home.n_write" .Writes}}{{end}}{{if .NeedsCode}} · {{t "home.needs_code"}}{{end}}</span></p>
   <p class="go">{{t "home.tap"}} ›</p>
 </a>
 {{end}}
@@ -50,10 +41,10 @@
 {{if not .Open}}<p class="empty">{{t "home.no_open"}}</p>{{end}}
 {{range .Open}}
 {{$session := .Session}}
-<details class="card granted{{if .Writes}} has-write{{end}}{{if .High}} high{{end}}" data-key="{{$session}}/*">
+<details class="card granted" data-key="{{$session}}/*">
   <summary>
-    <span class="g-row1"><span class="who">{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</span>{{if .Name}} <span class="muted">{{.Session}}</span>{{end}} {{if .Writes}}<span class="access write">✎ {{t "home.has_write"}}</span>{{else}}<span class="access read">👁 {{t "home.read_only"}}</span>{{end}}</span>
-    <span class="g-row2"><span><b>{{.N}}</b> {{if eq .N 1}}{{t "home.c_grant"}}{{else}}{{t "home.c_grants"}}{{end}}{{if and .Reads .Writes}} ({{.Reads}} 👁 · {{.Writes}} ✎){{end}}</span>{{if .Highs}} <span class="risk high">{{.Highs}} {{t "risk.high"}}</span>{{end}}{{if .Mediums}} <span class="risk medium">{{.Mediums}} {{t "risk.medium"}}</span>{{end}}{{if .Lows}} <span class="risk low">{{.Lows}} {{t "risk.low"}}</span>{{end}} <span>{{t "home.until_left" .FirstEnd .FirstLeft}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span class="warn">{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span class="warn">{{t "home.c_never"}}</span>{{end}}</span>
+    <span class="g-row1"><span class="who">{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</span>{{if .Name}} <span class="muted">{{.Session}}</span>{{end}}<span class="muted g-until">{{t "home.until_left" .FirstEnd .FirstLeft}}</span></span>
+    <span class="g-row2"><span class="pieces">{{range .Pieces}}{{template "piece" .}}{{end}}</span><span><b>{{.N}}</b> {{if eq .N 1}}{{t "home.c_grant"}}{{else}}{{t "home.c_grants"}}{{end}}{{if and .Reads .Writes}} ({{t "home.n_read" .Reads}} · {{t "home.n_write" .Writes}}){{end}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span>{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span>{{t "home.c_never"}}</span>{{end}}</span>
     {{if .Recent}}<span class="g-row3">{{t "home.recent"}}: {{range $i, $r := .Recent}}{{if $i}} · {{end}}<span class="secret" title="{{$r.Badge.Name}}">{{$r.Tail}}</span> {{$r.LastUse}}{{end}}</span>{{end}}
   </summary>
   {{range .Items}}
