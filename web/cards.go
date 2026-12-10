@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"html/template"
 	"regexp"
 	"strings"
 )
@@ -63,19 +62,30 @@ func validateOrgs(orgs []Org) error {
 	return nil
 }
 
-// dress gives a card the name and the colour of its owner, when an Org
-// names it. The colour was checked by validateOrgs before it goes into a
-// style attribute.
+// dress gives a card the name of its owner and the class that carries its
+// colour, when an Org names it. The colour itself is in the stylesheet
+// orgsCSS writes: the pages forbid inline styles.
 func dress(orgs []Org, c *cardView) {
-	for _, o := range orgs {
+	for i, o := range orgs {
 		for _, n := range o.Names {
 			if n == c.Org {
 				c.Org = o.Label
-				c.Style = template.CSS("--org:" + o.Color + ";--org-text:#ffffff")
+				c.OrgClass = fmt.Sprintf("org-%d", i)
 				return
 			}
 		}
 	}
+}
+
+// orgsCSS is the stylesheet of the owners' colours, one class for each Org
+// in the order of the configuration. The colours were checked by
+// validateOrgs.
+func orgsCSS(orgs []Org) string {
+	var b strings.Builder
+	for i, o := range orgs {
+		fmt.Fprintf(&b, ".org-%d { --org: %s; --org-text: #ffffff; }\n", i, o.Color)
+	}
+	return b.String()
 }
 
 // titleParts are the placeholders that say which thing a credential is of.
@@ -92,8 +102,8 @@ type cardView struct {
 	// Logo is the path of the service's mark (see cardLogos); a service
 	// without one shows Initials, the first two letters of its name.
 	Logo, Initials string
-	// Style carries the colour of the owner to the piece (see dress).
-	Style template.CSS
+	// OrgClass carries the colour of the owner to the piece (see dress).
+	OrgClass string
 }
 
 func validateCards(cards []Card) error {

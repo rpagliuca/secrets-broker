@@ -1070,7 +1070,7 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 	}
 	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/aws/prod/role-read", Until: e.server.now().Add(time.Hour)}}
 	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="piece write" title="work · AWS · 1 de escrita"><svg`) ||
-		!strings.Contains(home, `<span class="perm-id"><b>prod</b> <span class="what">role-read</span></span>`) {
+		!strings.Contains(home, `<span class="perm-name">prod</span><span class="perm-what">role-read</span>`) {
 		t.Fatalf("the open grant has no piece of its service:\n%s", home)
 	}
 }
@@ -1114,8 +1114,8 @@ func TestOrgsAndLabelsDressACard(t *testing.T) {
 	e.fake.requests[0].Credentials = []string{"plant/ledger/books/write", "work/github/someone/app/write", "me/github/someone/docs/read"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
 	for _, want := range []string{
-		`<span class="piece write" title="GitHub" style="--org:#1d4ed8;--org-text:#ffffff"><svg`, `<strong>GitHub</strong> <span class="provider-org">Work</span>`,
-		`<span class="piece write" title="Ledger" style="--org:#1d4ed8;--org-text:#ffffff"><span class="initials">Le</span></span>`,
+		`<span class="piece write org-0" title="GitHub"><svg`, `<strong>GitHub</strong> <span class="provider-org">Work</span>`,
+		`<span class="piece write org-0" title="Ledger"><span class="initials">Le</span></span>`,
 		`<span class="piece read" title="GitHub"><svg`, `<strong>GitHub</strong> <span class="provider-org">me</span>`,
 	} {
 		if !strings.Contains(page, want) {
@@ -1124,22 +1124,31 @@ func TestOrgsAndLabelsDressACard(t *testing.T) {
 	}
 	// The services of one owner come together: Work's two, in the order of
 	// their names.
-	if gh, ledger := strings.Index(page, `title="GitHub" style=`), strings.Index(page, `title="Ledger" style=`); gh < 0 || ledger < gh {
+	if gh, ledger := strings.Index(page, `org-0" title="GitHub"`), strings.Index(page, `org-0" title="Ledger"`); gh < 0 || ledger < gh {
 		t.Fatalf("the services of one owner are apart (%d, %d):\n%s", gh, ledger, page)
 	}
 	// A name with nothing but its scope says its service in the list.
 	e.server.cards = append(cards, Card{Kind: "npm", Pattern: "{org}/npm/token/{scope}"})
 	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/npm/token/all", Until: e.server.now().Add(time.Hour)}}
-	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="perm-id"><span class="what">npm</span> <b>all</b></span>`) {
-		t.Fatalf("the scope alone does not say its service:\n%s", home)
+	if usage := e.do("GET", "/usage", "").Body.String(); !strings.Contains(usage, `<span class="perm-line write" title="work/npm/token/all"><span class="piece small write org-0">`) ||
+		!strings.Contains(usage, `<span class="perm-id"><span class="what">npm</span> <span class="name">all</span></span>`) {
+		t.Fatalf("the scope alone does not say its service:\n%s", usage)
 	}
 	e.fake.grants = nil
+	// The colours are a stylesheet of the panel, one class for each owner:
+	// the policy of the pages forbids inline styles, so no page has one.
+	if css := e.do("GET", "/static/orgs.css", ""); css.Header().Get("Content-Type") != "text/css; charset=utf-8" || css.Body.String() != ".org-0 { --org: #1d4ed8; --org-text: #ffffff; }\n" {
+		t.Fatalf("orgs.css: %q %q", css.Header().Get("Content-Type"), css.Body.String())
+	}
+	if strings.Contains(page, " style=") || !strings.Contains(page, `<link rel="stylesheet" href="/static/orgs.css">`) {
+		t.Fatalf("an inline style, or no stylesheet of the owners:\n%s", page)
+	}
 	// The same service of two owners is two pieces on the home page.
 	home := e.do("GET", "/", "").Body.String()
 	for _, want := range []string{
 		`<span class="piece read" title="me · GitHub · 1 de leitura"><svg`,
-		`<span class="piece write" title="Work · GitHub · 1 de escrita" style="--org:#1d4ed8;--org-text:#ffffff"><svg`,
-		`<span class="piece write" title="Work · Ledger · 1 de escrita" style="--org:#1d4ed8;--org-text:#ffffff"><span class="initials">Le</span></span>`,
+		`<span class="piece write org-0" title="Work · GitHub · 1 de escrita"><svg`,
+		`<span class="piece write org-0" title="Work · Ledger · 1 de escrita"><span class="initials">Le</span></span>`,
 	} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("without %q:\n%s", want, home)
@@ -1183,9 +1192,17 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 	if strings.Contains(summary, "aws:root") {
 		t.Fatal("a grant never used among those used last")
 	}
-	// The card opens into every grant, and the way to revoke them.
-	if card := home[site:reader]; strings.Count(card, `<details data-key="S-2/`) != 3 || !strings.Contains(card, `name="who" value="S-2"`) {
+	// The card opens into every grant, as the request page shows a request
+	// (what only reads first, apart), and into the way to revoke them.
+	card := home[site:reader]
+	read, write := strings.Index(card, `<section class="access-section read">`), strings.Index(card, `<section class="access-section write">`)
+	if read < 0 || write < read || strings.Count(card, `<details data-key="S-2/`) != 3 || strings.Count(card, `<div class="perm-detail">`) != 3 || !strings.Contains(card, `name="who" value="S-2"`) {
 		t.Fatalf("the card of S-2 does not open into its grants:\n%s", card)
+	}
+	for _, want := range []string{`<details data-key="S-2/read///org/git/app/read">`, `<p class="secret-name">aws:root</p>`, `<p class="grant-line">até 17:00 (falta 2 h) · último uso: há 2 min</p>`} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("the card of S-2 without %q:\n%s", want, card)
+		}
 	}
 	rest := home[reader:]
 	rest = rest[:strings.Index(rest, "</summary>")]

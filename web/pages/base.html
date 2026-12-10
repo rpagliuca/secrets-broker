@@ -20,6 +20,7 @@
 <title>{{if .Requests}}({{len .Requests}}) {{end}}secrets-broker</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/orgs.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body data-sealed-tag="{{t "title.sealed"}}" data-copied="{{t "copy.done"}}" data-copy-failed="{{t "copy.failed"}}" data-approve-read-one="{{t "approve.read_one"}}" data-approve-read-n="{{t "approve.read_n"}}" data-approve-write-one="{{t "approve.write_one"}}" data-approve-write-n="{{t "approve.write_n"}}" data-choose-duration="{{t "approve.choose_duration"}}" data-mark-one="{{t "approve.mark_one"}}" data-has-why="{{t "approve.has_why"}}" data-deny-one="{{t "request.deny_one"}}" data-deny-n="{{t "request.deny_n"}}" data-deny-some="{{t "request.deny_some"}}" data-all-kept="{{t "request.all_kept"}}" data-not-approved="{{t "approve.not_done"}}" data-not-registered="{{t "passkey.not_done"}}" data-no-prf="{{t "vault.no_prf"}}" data-no-envelope="{{t "vault.no_envelope"}}" data-vault-failed="{{t "vault.failed"}}">{{end}}
@@ -32,7 +33,11 @@
 
 {{define "access-icon"}}{{if eq . "read"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12Q12 3.5 21.5 12Q12 20.5 2.5 12Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>{{else}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L5.2 14.8L15.5 4.5L19.5 8.5L9.2 18.8Z" fill="currentColor"/></svg>{{end}}{{end}}
 
-{{define "piece"}}<span class="piece {{.Access}}" title="{{.Tip}}"{{if .Style}} style="{{.Style}}"{{end}}>{{if .Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Logo}}" fill="currentColor"/></svg>{{else if .Initials}}<span class="initials">{{.Initials}}</span>{{else}}{{template "access-icon" .Access}}{{end}}</span>{{end}}
+{{define "piece"}}<span class="piece {{.Access}}{{with .OrgClass}} {{.}}{{end}}" title="{{.Tip}}">{{if .Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Logo}}" fill="currentColor"/></svg>{{else if .Initials}}<span class="initials">{{.Initials}}</span>{{else}}{{template "access-icon" .Access}}{{end}}</span>{{end}}
+
+{{define "provider-head"}}{{if .P.Brand}}<p class="provider-head"><span class="piece {{.Access}}{{with .P.OrgClass}} {{.}}{{end}}" title="{{.P.Brand}}">{{if .P.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.P.Logo}}" fill="currentColor"/></svg>{{else}}<span class="initials">{{.P.Initials}}</span>{{end}}</span><strong>{{.P.Brand}}</strong>{{if .P.Org}} <span class="provider-org">{{.P.Org}}</span>{{end}}</p>{{end}}{{end}}
+
+{{define "access-head"}}<header class="access-head"><span class="access-icon">{{template "access-icon" .Access}}</span><h3>{{if eq .Access "read"}}{{t "section.read"}}{{else}}{{t "section.write"}}{{end}}</h3><span class="count">{{.N}}</span></header>{{end}}
 
 {{define "foot"}}
 </main>
