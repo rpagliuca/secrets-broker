@@ -23,13 +23,14 @@
 
 {{define "live"}}{{if .BrokerError}}<p class="notice error">{{t "err.broker" .BrokerError}}</p>{{end}}
 {{if .Sealed}}<p class="notice error notice-sealed">{{t "home.sealed"}} <a href="/vault">{{t "home.open_vault"}}</a></p>{{end}}
-<section>
-<h2>{{t "home.waiting"}}</h2>
+<section class="zone zone-waiting{{if not .Requests}} none{{end}}">
+<h2>{{t "home.waiting"}}{{if .Requests}} <span class="n">{{len .Requests}}</span>{{end}}</h2>
 {{if not .Requests}}<p class="empty">{{t "home.no_waiting"}}</p>{{end}}
 {{range .Requests}}
 <a class="card pending summary-card{{if .High}} high{{end}}" href="/request/{{.ID}}">
+  <p class="kind-line"><span class="kind-tag request">{{t "home.tag_request"}}</span> <span class="muted">{{t "home.ago" .Ago}}</span></p>
   <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
-  <p class="muted">{{.Session}} · {{t "home.ago" .Ago}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
+  <p class="muted">{{.Session}}{{if gt (len .IDs) 1}} · {{t "request.n_requests" (len .IDs)}}{{end}}</p>
   <p class="counts">
     {{if eq (len .Credentials) 1}}{{t "home.one_secret"}}{{else}}{{t "home.n_secrets" (len .Credentials)}}{{end}}
     {{if .Reads}}<span class="access read">👁 {{t "home.n_read" .Reads}}</span>{{end}}
@@ -39,39 +40,54 @@
     {{if .Lows}}<span class="risk low">{{t "home.n_low" .Lows}}</span>{{end}}
     {{if .NeedsCode}}<span class="risk medium">{{t "home.needs_code"}}</span>{{end}}
   </p>
-  <p class="muted">{{t "home.tap"}}</p>
+  <p class="go">{{t "home.tap"}} ›</p>
 </a>
 {{end}}
 </section>
 
-<section>
-<h2>{{t "home.open_now"}}</h2>
-{{if not .Open}}<p class="empty">{{t "home.no_open"}}</p>{{else}}
-<form method="post" action="/revoke" data-confirm="{{t "home.revoke_all_confirm"}}">
-  <input type="hidden" name="who" value="all"><button class="danger">{{t "home.revoke_all"}}</button>
-</form>
-{{end}}
+<section class="zone zone-open">
+<h2>{{t "home.open_now"}}{{if .Open}} <span class="n">{{t "home.open_count" (len .Open) .OpenTotal}}</span>{{end}}</h2>
+{{if not .Open}}<p class="empty">{{t "home.no_open"}}</p>{{end}}
 {{range .Open}}
-<article class="card{{if .High}} high{{end}}">
+<article class="card granted{{if .Writes}} has-write{{end}}{{if .High}} high{{end}}">
+  <p class="kind-line"><span class="kind-tag granted">{{t "home.tag_open"}}</span> {{if .Writes}}<span class="access write">✎ {{t "home.has_write"}}</span>{{else}}<span class="access read">👁 {{t "home.read_only"}}</span>{{end}}</p>
   <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
   <p class="muted">{{.Session}}</p>
+  <div class="metrics">
+    <div class="metric"><span class="label">{{t "home.m_open"}}</span><span class="value">{{.N}}</span><span class="sub">{{t "home.reads_writes" .Reads .Writes}}</span></div>
+    <div class="metric"><span class="label">{{t "home.m_risk"}}</span><span class="value chips">{{if .Highs}}<span class="risk high">{{.Highs}} {{t "risk.high"}}</span> {{end}}{{if .Mediums}}<span class="risk medium">{{.Mediums}} {{t "risk.medium"}}</span> {{end}}{{if .Lows}}<span class="risk low">{{.Lows}} {{t "risk.low"}}</span>{{end}}</span></div>
+    <div class="metric"><span class="label">{{t "home.m_ends"}}</span><span class="value">{{.FirstEnd}}</span><span class="sub">{{t "home.ends_left" .FirstLeft}}{{if .LastEnd}} · {{t "home.ends_last" .LastEnd}}{{end}}</span></div>
+    <div class="metric"><span class="label">{{t "home.m_last_use"}}</span><span class="value">{{if .LastUse}}{{.LastUse}}{{else}}{{t "grant.no_use_yet"}}{{end}}</span><span class="sub{{if .Unused}} warn{{end}}">{{if .Unused}}{{t "home.n_unused" .Unused .N}}{{else}}{{t "home.all_used"}}{{end}}</span></div>
+  </div>
+  {{if .Recent}}<div class="recent">
+    <span class="label">{{t "home.recent"}}</span>
+    <ul>{{range .Recent}}<li><span>{{template "badge" .Badge}}</span><span class="muted">{{.LastUse}} · {{t "home.until_left" .Until .Left}}</span></li>{{end}}</ul>
+  </div>{{end}}
   {{$session := .Session}}
-  {{range .Items}}
-  <details data-key="{{$session}}/{{.Badge.Name}}">
-    <summary>
-      <span>{{template "badge" .Badge}}</span>
-      <span class="muted">{{t "home.grant_line" .Until .Left .LastUse}}</span>
-    </summary>
-    {{if .Reason}}<p class="reason">{{.Reason}}</p>
-    <p class="muted">{{t "reason.unverified"}}</p>
-    {{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
-    <p class="muted">{{t "risk.line" .Badge.Label .Badge.Why}}</p>
+  <details class="all-grants" data-key="{{$session}}/*">
+    <summary>{{if eq .N 1}}{{t "home.see_one"}}{{else}}{{t "home.see_all" .N}}{{end}}</summary>
+    {{range .Items}}
+    <details data-key="{{$session}}/{{.Badge.Name}}">
+      <summary>
+        <span>{{template "badge" .Badge}}</span>
+        <span class="muted">{{t "home.grant_line" .Until .Left .LastUse}}</span>
+      </summary>
+      {{if .Reason}}<p class="reason">{{.Reason}}</p>
+      <p class="muted">{{t "reason.unverified"}}</p>
+      {{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
+      <p class="muted">{{t "risk.line" .Badge.Label .Badge.Why}}</p>
+    </details>
+    {{end}}
   </details>
-  {{end}}
   <form method="post" action="/revoke" data-confirm="{{t "home.revoke_one_confirm"}}">
     <input type="hidden" name="who" value="{{.Session}}"><button class="danger">{{t "home.revoke_one"}}</button>
   </form>
 </article>
+{{end}}
+{{if gt (len .Open) 1}}
+<form method="post" action="/revoke" data-confirm="{{t "home.revoke_all_confirm"}}">
+  <input type="hidden" name="who" value="all"><button class="danger">{{t "home.revoke_all"}}</button>
+</form>
 {{end}}
 </section>
 
