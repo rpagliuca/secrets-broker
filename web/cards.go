@@ -31,6 +31,8 @@ type cardView struct {
 	Org   string
 	Title []string
 	What  string
+	// Logo is the path of the service's mark (see cardLogos).
+	Logo string
 }
 
 func validateCards(cards []Card) error {
@@ -59,7 +61,7 @@ func cardFor(cards []Card, name string) *cardView {
 		if len(p) != len(parts) {
 			continue
 		}
-		v := &cardView{Kind: c.Kind, Brand: cardKinds[c.Kind]}
+		v := &cardView{Kind: c.Kind, Brand: cardKinds[c.Kind], Logo: cardLogos[c.Kind]}
 		var what []string
 		match := true
 		for i := range p {

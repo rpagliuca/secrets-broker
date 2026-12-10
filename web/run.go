@@ -116,9 +116,8 @@ type Options struct {
 // parsePages parses the templates with the translator's functions.
 func parsePages(tr *Translator) (*template.Template, error) {
 	return template.New("").Funcs(template.FuncMap{
-		"t":          tr.T,
-		"lang":       tr.Lang,
-		"prefixText": prefixText,
+		"t":    tr.T,
+		"lang": tr.Lang,
 	}).ParseFS(files, "pages/*.html")
 }
 

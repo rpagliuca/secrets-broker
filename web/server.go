@@ -277,8 +277,9 @@ type requestView struct {
 	Credentials []credentialView
 	// Sections are the credentials for the request page: those that only
 	// read first, then those that can change something, each grouped by
-	// shared prefix. Reviewing what only reads is quicker, and it is not to
-	// be mixed with the rest.
+	// service and by the thing they are of. What only reads is quicker to
+	// review and is granted first, with a button of its own, so the client
+	// starts working while the rest waits.
 	Sections  []sectionView
 	Durations []durationView
 }
@@ -289,9 +290,9 @@ func (requestView) Kinds() []string { return []string{"read", "write"} }
 // sectionView is the credentials of a request of one access, "read" or
 // "write".
 type sectionView struct {
-	Access string
-	N      int
-	Rows   []groupRow
+	Access    string
+	N         int
+	Providers []providerView
 }
 
 // credentialView is a credential in a request, with the client's reason.
@@ -425,7 +426,7 @@ func (s *Server) alive(v *view) error {
 // the same client still waiting: where each reason is read and the
 // decision made, once for all. The home page only summarizes.
 func (s *Server) requestPage(w http.ResponseWriter, r *http.Request) {
-	v := view{Email: emailOf(r), HasPasskey: len(s.passkeys.List()) > 0}
+	v := view{Email: emailOf(r), HasPasskey: len(s.passkeys.List()) > 0, Notice: r.URL.Query().Get("notice")}
 	if ps := s.clientRequests(r.PathValue("id")); len(ps) > 0 {
 		rv := s.requestView(ps, s.now())
 		v.Request = &rv
@@ -692,7 +693,7 @@ func (s *Server) requestView(ps []broker.Request, now time.Time) requestView {
 			}
 		}
 		if len(of) > 0 {
-			rv.Sections = append(rv.Sections, sectionView{Access: access, N: len(of), Rows: groupRows(of)})
+			rv.Sections = append(rv.Sections, sectionView{Access: access, N: len(of), Providers: groupProviders(of)})
 		}
 	}
 	rv.Split = rv.Reads > 0 && rv.Writes > 0
