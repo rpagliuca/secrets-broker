@@ -19,7 +19,7 @@
   <header class="access-head">{{if eq .Access "read"}}<svg class="access-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12Q12 3.5 21.5 12Q12 20.5 2.5 12Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>{{else}}<svg class="access-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L5.2 14.8L15.5 4.5L19.5 8.5L9.2 18.8Z" fill="currentColor"/></svg>{{end}}<h3>{{t (printf "section.%s" .Access)}}</h3><span class="count">{{.N}}</span></header>
   {{range .Providers}}
   <div class="provider">
-    {{if .Brand}}<p class="provider-head"><span class="piece {{$access}}" title="{{.Brand}}">{{if .Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Logo}}" fill="currentColor"/></svg>{{end}}</span><strong>{{.Brand}}</strong>{{if .Org}} <span class="provider-org">{{.Org}}</span>{{end}}</p>{{end}}
+    {{if .Brand}}<p class="provider-head"><span class="piece {{$access}}" title="{{.Brand}}"{{if .Style}} style="{{.Style}}"{{end}}>{{if .Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Logo}}" fill="currentColor"/></svg>{{else}}<span class="initials">{{.Initials}}</span>{{end}}</span><strong>{{.Brand}}</strong>{{if .Org}} <span class="provider-org">{{.Org}}</span>{{end}}</p>{{end}}
     <div class="provider-body">
     {{range .Targets}}
     <div class="perm">

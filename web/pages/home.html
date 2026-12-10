@@ -6,7 +6,7 @@
 
 {{template "foot" .}}
 
-{{define "badge"}}<span class="perm-line" title="{{.Name}}"><span class="piece small {{.Access}}">{{if and .Card .Card.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Card.Logo}}" fill="currentColor"/></svg>{{else}}{{template "access-icon" .Access}}{{end}}</span><span class="perm-id">{{if .Card}}<b>{{.Card.Name}}</b>{{if .Card.What}} <span class="what">{{.Card.What}}</span>{{end}}{{else}}<b>{{.Name}}</b>{{end}}</span></span>{{end}}
+{{define "badge"}}<span class="perm-line" title="{{.Name}}"><span class="piece small {{.Access}}"{{if and .Card .Card.Style}} style="{{.Card.Style}}"{{end}}>{{if and .Card .Card.Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Card.Logo}}" fill="currentColor"/></svg>{{else if and .Card .Card.Initials}}<span class="initials">{{.Card.Initials}}</span>{{else}}{{template "access-icon" .Access}}{{end}}</span><span class="perm-id">{{if .Card}}{{if not .Card.What}}<span class="what">{{.Card.Brand}}</span> {{end}}<b>{{.Card.Name}}</b>{{if .Card.What}} <span class="what">{{.Card.What}}</span>{{end}}{{else}}<b>{{.Name}}</b>{{end}}</span></span>{{end}}
 
 {{define "numbers"}}<span class="muted">
   {{if .Open}}<span class="open">{{t "usage.open_until" .Until}}</span> · {{end}}{{t "usage.uses" .Uses}}{{if .Denials}}, {{t "usage.denials" .Denials}}{{end}}{{if .Window}} · {{.Window}}{{end}} · {{t "usage.requests_grants" .Requests .Grants}}</span>{{end}}

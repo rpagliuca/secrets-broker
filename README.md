@@ -814,20 +814,42 @@ from the rest, each section answered at once; a request with both takes two
 durations, one for each, and the home card counts them.
 
 `"cards"` in the configuration gives some names the look of their service
-(`aws`, `bitbucket` or `github`: its colours and wordmark) and reads the
-parts that matter apart from the full name:
+(its mark, on a small piece) and reads the parts that matter apart from the
+full name:
 
 ```json
 "cards": [
   {"kind": "github", "pattern": "{org}/github/{owner}/{repo}/{access}"},
-  {"kind": "aws", "pattern": "{org}/aws/{account}/{role}"}
+  {"kind": "aws", "pattern": "{org}/aws/{account}/{role}"},
+  {"kind": "ledger", "label": "Ledger", "pattern": "{org}/ledger/{target}/{scope}"}
 ]
 ```
 
 A placeholder takes one part of the name. `{org}` is whose the credential
 is; `{owner}`, `{repo}`, `{account}`, `{workspace}`, `{project}` and
 `{target}` make the title; any other says what it gives. The first pattern
-that matches a name is used.
+that matches a name is used. The panel has the mark of `ansible`,
+`atlassian`, `aws`, `bitbucket`, `cloudflare`, `confluence`, `github`,
+`googledrive`, `grafana`, `jira` and `npm`, and a drawing of a prompt for
+`ssh`. Any other `kind` wants a `label`, the name of the service on the
+pages: its piece shows the first two letters. A `label` on a known kind
+replaces its name and keeps the mark.
+
+`"orgs"` gives the owners a name and a colour. The pieces of an owner take
+its colour (filled where the permission can change something, pale where it
+only reads), so whose a permission is shows before it is read:
+
+```json
+"orgs": [
+  {"names": ["work", "plant"], "label": "Work", "color": "#1d4ed8"},
+  {"names": ["me"], "label": "Personal", "color": "#15803d"}
+]
+```
+
+`names` are the values `{org}` takes for that owner, more than one when the
+same owner goes by several; `color` is `#rrggbb`, dark enough for white on
+it. An owner no entry names keeps its part of the name, in the colour of the
+text.
 
 `secrets-broker-web registration-code` makes the one-time code to register a
 passkey; `secrets-broker-web store-vault-key` stores the vault key for the

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html/template"
 	"sort"
 	"strings"
 )
@@ -10,8 +11,9 @@ import (
 // empty for the permissions no card reads, which come last, each under its
 // full name.
 type providerView struct {
-	Kind, Brand, Logo, Org string
-	Targets                []targetView
+	Kind, Brand, Logo, Initials, Org string
+	Style                            template.CSS
+	Targets                          []targetView
 }
 
 // targetView is one line of the request page: the permissions over the
@@ -28,7 +30,8 @@ type targetView struct {
 }
 
 // groupProviders sorts the permissions by name and groups them by service
-// and, within it, by the thing they are of.
+// and, within it, by the thing they are of. The services of one owner come
+// together, the owners in the order of their names on the page.
 func groupProviders(creds []credentialView) []providerView {
 	sort.SliceStable(creds, func(i, j int) bool { return creds[i].Badge.Name < creds[j].Badge.Name })
 	var out []providerView
@@ -40,12 +43,12 @@ func groupProviders(creds []credentialView) []providerView {
 			loose = append(loose, targetView{Title: cv.Badge.Name, NeedsCode: cv.NeedsCode, Creds: []credentialView{cv}})
 			continue
 		}
-		key := card.Kind + "\x00" + card.Org
+		key := card.Brand + "\x00" + card.Org
 		i, ok := at[key]
 		if !ok {
 			i = len(out)
 			at[key] = i
-			out = append(out, providerView{Kind: card.Kind, Brand: card.Brand, Logo: card.Logo, Org: card.Org})
+			out = append(out, providerView{Kind: card.Kind, Brand: card.Brand, Logo: card.Logo, Initials: card.Initials, Org: card.Org, Style: card.Style})
 		}
 		title := strings.Join(card.Title, " / ")
 		p := &out[i]
@@ -66,6 +69,12 @@ func groupProviders(creds []credentialView) []providerView {
 		t.NeedsCode = t.NeedsCode || cv.NeedsCode
 		t.Creds = append(t.Creds, cv)
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Org != out[j].Org {
+			return out[i].Org < out[j].Org
+		}
+		return out[i].Brand < out[j].Brand
+	})
 	if len(loose) > 0 {
 		out = append(out, providerView{Targets: loose})
 	}
