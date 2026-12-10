@@ -61,6 +61,8 @@ type Server struct {
 	risks map[string]Risk
 	// cards give some credentials the look of their service.
 	cards []Card
+	// orgs give the owners of the credentials a name and a colour.
+	orgs []Org
 	// rotation, brokerConfig and vaultPublicKey serve the vault page.
 	rotation       *Rotation
 	brokerConfig   string
@@ -197,7 +199,9 @@ func (s *Server) badge(name string) badgeView {
 		b.Access = "write"
 	}
 	b.AccessLabel = s.tr.T("access." + b.Access)
-	b.Card = cardFor(s.cards, name)
+	if b.Card = cardFor(s.cards, name); b.Card != nil {
+		dress(s.orgs, b.Card)
+	}
 	if key, account, ok := strings.Cut(r.MFA, " · "); ok {
 		b.MFAKey, b.MFAAccount = key, account
 	} else {
@@ -262,8 +266,9 @@ type badgeView struct {
 // read. What no card reads shows the sign of its access instead of a mark.
 // Tip says it in words, for whoever points at it.
 type pieceView struct {
-	Access, Brand, Logo, Tip string
-	N                        int
+	Access, Brand, Logo, Initials, Org, Tip string
+	Style                                   template.CSS
+	N                                       int
 }
 
 // pieces sums up permissions as pieces: those that only read first.
@@ -275,19 +280,34 @@ func (s *Server) pieces(badges []badgeView) []pieceView {
 			if b.Access != access {
 				continue
 			}
-			brand, logo := "", ""
-			if b.Card != nil {
-				brand, logo = b.Card.Brand, b.Card.Logo
+			p := pieceView{Access: access}
+			if c := b.Card; c != nil {
+				p.Brand, p.Logo, p.Initials, p.Org, p.Style = c.Brand, c.Logo, c.Initials, c.Org, c.Style
 			}
-			i, ok := at[brand]
+			key := p.Brand + "\x00" + p.Org
+			i, ok := at[key]
 			if !ok {
 				i = len(out)
-				at[brand] = i
-				out = append(out, pieceView{Access: access, Brand: brand, Logo: logo})
+				at[key] = i
+				out = append(out, p)
 			}
 			out[i].N++
 		}
 	}
+	// The pieces of one owner come together, those that only read first.
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Access != b.Access {
+			return a.Access == "read"
+		}
+		if (a.Brand == "") != (b.Brand == "") {
+			return b.Brand == ""
+		}
+		if a.Org != b.Org {
+			return a.Org < b.Org
+		}
+		return a.Brand < b.Brand
+	})
 	for i := range out {
 		p := &out[i]
 		if p.Access == "read" {
@@ -297,6 +317,9 @@ func (s *Server) pieces(badges []badgeView) []pieceView {
 		}
 		if p.Brand != "" {
 			p.Tip = p.Brand + " · " + p.Tip
+		}
+		if p.Org != "" {
+			p.Tip = p.Org + " · " + p.Tip
 		}
 	}
 	return out

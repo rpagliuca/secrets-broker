@@ -127,7 +127,8 @@ label.quarantine input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 2
    heads the box so that it reads as the group and not as one more line; the
    section ends with the button that grants it. Few colours: the piece of a service is
    filled where the section can change something and pale where it only
-   reads; a line opens into each permission, with the client's reason. */
+   reads, in the colour of its owner when the configuration gives it one; a
+   line opens into each permission, with the client's reason. */
 header.who, .access-head { max-width: none; padding: 0; justify-content: flex-start; }
 header.who { display: block; margin: 0 0 14px; }
 article.focus { max-width: 30rem; }
@@ -144,8 +145,13 @@ article.focus .label { font-size: .85rem; font-weight: 400; letter-spacing: 0; t
 .provider-org { color: var(--muted); font-size: .85rem; }
 .piece { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 7px; flex: none; }
 .piece svg { width: 1.1rem; height: 1.1rem; }
-.piece.write { background: var(--text); color: var(--bg); }
-.piece.read { background: var(--border); color: var(--text); }
+.piece.write { background: var(--org, var(--text)); color: var(--org-text, var(--bg)); }
+.piece.read { background: color-mix(in srgb, var(--org, var(--text)) 16%, var(--card)); color: var(--org, var(--text)); }
+@media (prefers-color-scheme: dark) {
+  .piece.read { color: color-mix(in srgb, var(--org, var(--text)) 55%, #ffffff); }
+}
+.piece .initials { font-size: .72rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.piece.small .initials { font-size: .58rem; }
 .perm { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; }
 .perm input.pick { width: 1.3rem; height: 1.3rem; min-height: 0; margin: .08rem 0 0; padding: 0; flex: none; accent-color: var(--text); }
 article.focus .perm details { flex: 1; min-width: 0; border: 0; margin: 0; padding: 0; }

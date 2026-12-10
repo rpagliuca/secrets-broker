@@ -52,7 +52,9 @@ type Config struct {
 	// e.g. ykman --device {serial} oath accounts code -s {account}.
 	MFADevices map[string]string `json:"mfa_devices,omitempty"`
 	// Cards give some credentials the look of their service (see Card).
-	Cards          []Card `json:"cards,omitempty"`
+	Cards []Card `json:"cards,omitempty"`
+	// Orgs give the owners of the credentials a name and a colour (see Org).
+	Orgs           []Org  `json:"orgs,omitempty"`
 	MFACodeCommand string `json:"mfa_code_command,omitempty"`
 	// StoreKeyCommand is shown on the vault page, to store the vault key
 	// for the enabled passkeys from where that key is kept. Default: the
@@ -145,6 +147,9 @@ func NewServer(cfg *Config, opts Options) (*Server, *Login, error) {
 	if err := validateCards(cfg.Cards); err != nil {
 		return nil, nil, err
 	}
+	if err := validateOrgs(cfg.Orgs); err != nil {
+		return nil, nil, err
+	}
 	risks, err := LoadRisks(cfg.Risks)
 	if err != nil {
 		return nil, nil, err
@@ -187,6 +192,7 @@ func NewServer(cfg *Config, opts Options) (*Server, *Login, error) {
 		pages:           pages,
 		mfaDevices:      cfg.MFADevices,
 		cards:           cfg.Cards,
+		orgs:            cfg.Orgs,
 		mfaCommand:      cfg.MFACodeCommand,
 		storeKeyCommand: cfg.StoreKeyCommand,
 	}

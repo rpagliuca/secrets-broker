@@ -1069,9 +1069,81 @@ func TestCardsReadTheNameOfAService(t *testing.T) {
 		}
 	}
 	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/aws/prod/role-read", Until: e.server.now().Add(time.Hour)}}
-	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="piece write" title="AWS · 1 de escrita"><svg`) ||
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="piece write" title="work · AWS · 1 de escrita"><svg`) ||
 		!strings.Contains(home, `<span class="perm-id"><b>prod</b> <span class="what">role-read</span></span>`) {
 		t.Fatalf("the open grant has no piece of its service:\n%s", home)
+	}
+}
+
+// The configuration gives an owner a name and a colour, and a service the
+// panel has no mark for a label: its piece shows the first two letters.
+func TestOrgsAndLabelsDressACard(t *testing.T) {
+	cards := []Card{
+		{Kind: "github", Pattern: "{org}/github/{owner}/{repo}/{access}"},
+		{Kind: "ledger", Label: "Ledger", Pattern: "{org}/ledger/{target}/{scope}"},
+		{Kind: "ssh", Pattern: "{org}/ssh/{target}/{scope}"},
+	}
+	orgs := []Org{{Names: []string{"work", "plant"}, Label: "Work", Color: "#1d4ed8"}}
+	if err := validateCards(cards); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateOrgs(orgs); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]Org{
+		{{Names: []string{"a"}, Label: "A", Color: "blue"}},
+		{{Names: []string{"a"}, Label: "A", Color: "#12345;x"}},
+		{{Names: nil, Label: "A", Color: "#123456"}},
+		{{Names: []string{"a"}, Color: "#123456"}},
+		{{Names: []string{"a"}, Label: "A", Color: "#123456"}, {Names: []string{"a"}, Label: "B", Color: "#123456"}},
+	} {
+		if validateOrgs(bad) == nil {
+			t.Fatalf("%+v accepted", bad)
+		}
+	}
+	if c := cardFor(cards, "me/ledger/books/read"); c == nil || c.Brand != "Ledger" || c.Logo != "" || c.Initials != "Le" {
+		t.Fatalf("%+v", c)
+	}
+	if c := cardFor(cards, "me/ssh/box/shell"); c == nil || c.Brand != "SSH" || c.Logo == "" || c.Initials != "" {
+		t.Fatalf("%+v", c)
+	}
+
+	e := newEnv(t, "pt-BR")
+	e.server.cards, e.server.orgs = cards, orgs
+	e.server.risks["me/github/someone/docs/read"] = Risk{Risk: "low", Access: "read"}
+	e.fake.requests[0].Credentials = []string{"plant/ledger/books/write", "work/github/someone/app/write", "me/github/someone/docs/read"}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	for _, want := range []string{
+		`<span class="piece write" title="GitHub" style="--org:#1d4ed8;--org-text:#ffffff"><svg`, `<strong>GitHub</strong> <span class="provider-org">Work</span>`,
+		`<span class="piece write" title="Ledger" style="--org:#1d4ed8;--org-text:#ffffff"><span class="initials">Le</span></span>`,
+		`<span class="piece read" title="GitHub"><svg`, `<strong>GitHub</strong> <span class="provider-org">me</span>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("without %q:\n%s", want, page)
+		}
+	}
+	// The services of one owner come together: Work's two, in the order of
+	// their names.
+	if gh, ledger := strings.Index(page, `title="GitHub" style=`), strings.Index(page, `title="Ledger" style=`); gh < 0 || ledger < gh {
+		t.Fatalf("the services of one owner are apart (%d, %d):\n%s", gh, ledger, page)
+	}
+	// A name with nothing but its scope says its service in the list.
+	e.server.cards = append(cards, Card{Kind: "npm", Pattern: "{org}/npm/token/{scope}"})
+	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/npm/token/all", Until: e.server.now().Add(time.Hour)}}
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="perm-id"><span class="what">npm</span> <b>all</b></span>`) {
+		t.Fatalf("the scope alone does not say its service:\n%s", home)
+	}
+	e.fake.grants = nil
+	// The same service of two owners is two pieces on the home page.
+	home := e.do("GET", "/", "").Body.String()
+	for _, want := range []string{
+		`<span class="piece read" title="me · GitHub · 1 de leitura"><svg`,
+		`<span class="piece write" title="Work · GitHub · 1 de escrita" style="--org:#1d4ed8;--org-text:#ffffff"><svg`,
+		`<span class="piece write" title="Work · Ledger · 1 de escrita" style="--org:#1d4ed8;--org-text:#ffffff"><span class="initials">Le</span></span>`,
+	} {
+		if !strings.Contains(home, want) {
+			t.Fatalf("without %q:\n%s", want, home)
+		}
 	}
 }
 
