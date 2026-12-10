@@ -20,6 +20,7 @@
   {{range .Providers}}
   <div class="provider">
     {{if .Brand}}<p class="provider-head"><span class="piece {{$access}}" title="{{.Brand}}">{{if .Logo}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{.Logo}}" fill="currentColor"/></svg>{{end}}</span><strong>{{.Brand}}</strong>{{if .Org}} <span class="provider-org">{{.Org}}</span>{{end}}</p>{{end}}
+    <div class="provider-body">
     {{range .Targets}}
     <div class="perm">
       {{if $.HasPasskey}}<input type="checkbox" class="pick" checked aria-label="{{.Title}}">{{end}}
@@ -57,6 +58,7 @@
       </details>
     </div>
     {{end}}
+    </div>
   </div>
   {{end}}
   {{if $.HasPasskey}}<button type="button" class="approve approve-section" data-access="{{.Access}}" data-request="{{$id}}" disabled>{{t "approve.choose_duration"}}</button>{{end}}
