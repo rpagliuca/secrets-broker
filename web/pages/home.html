@@ -49,40 +49,29 @@
 <h2>{{t "home.open_now"}}{{if .Open}} <span class="n">{{t "home.open_count" (len .Open) .OpenTotal}}</span>{{end}}</h2>
 {{if not .Open}}<p class="empty">{{t "home.no_open"}}</p>{{end}}
 {{range .Open}}
-<article class="card granted{{if .Writes}} has-write{{end}}{{if .High}} high{{end}}">
-  <p class="kind-line"><span class="kind-tag granted">{{t "home.tag_open"}}</span> {{if .Writes}}<span class="access write">✎ {{t "home.has_write"}}</span>{{else}}<span class="access read">👁 {{t "home.read_only"}}</span>{{end}}</p>
-  <h3>{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</h3>
-  <p class="muted">{{.Session}}</p>
-  <div class="metrics">
-    <div class="metric"><span class="label">{{t "home.m_open"}}</span><span class="value">{{.N}}</span><span class="sub">{{t "home.reads_writes" .Reads .Writes}}</span></div>
-    <div class="metric"><span class="label">{{t "home.m_risk"}}</span><span class="value chips">{{if .Highs}}<span class="risk high">{{.Highs}} {{t "risk.high"}}</span> {{end}}{{if .Mediums}}<span class="risk medium">{{.Mediums}} {{t "risk.medium"}}</span> {{end}}{{if .Lows}}<span class="risk low">{{.Lows}} {{t "risk.low"}}</span>{{end}}</span></div>
-    <div class="metric"><span class="label">{{t "home.m_ends"}}</span><span class="value">{{.FirstEnd}}</span><span class="sub">{{t "home.ends_left" .FirstLeft}}{{if .LastEnd}} · {{t "home.ends_last" .LastEnd}}{{end}}</span></div>
-    <div class="metric"><span class="label">{{t "home.m_last_use"}}</span><span class="value">{{if .LastUse}}{{.LastUse}}{{else}}{{t "grant.no_use_yet"}}{{end}}</span><span class="sub{{if .Unused}} warn{{end}}">{{if .Unused}}{{t "home.n_unused" .Unused .N}}{{else}}{{t "home.all_used"}}{{end}}</span></div>
-  </div>
-  {{if .Recent}}<div class="recent">
-    <span class="label">{{t "home.recent"}}</span>
-    <ul>{{range .Recent}}<li><span>{{template "badge" .Badge}}</span><span class="muted">{{.LastUse}} · {{t "home.until_left" .Until .Left}}</span></li>{{end}}</ul>
-  </div>{{end}}
-  {{$session := .Session}}
-  <details class="all-grants" data-key="{{$session}}/*">
-    <summary>{{if eq .N 1}}{{t "home.see_one"}}{{else}}{{t "home.see_all" .N}}{{end}}</summary>
-    {{range .Items}}
-    <details data-key="{{$session}}/{{.Badge.Name}}">
-      <summary>
-        <span>{{template "badge" .Badge}}</span>
-        <span class="muted">{{t "home.grant_line" .Until .Left .LastUse}}</span>
-      </summary>
-      {{if .Reason}}<p class="reason">{{.Reason}}</p>
-      <p class="muted">{{t "reason.unverified"}}</p>
-      {{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
-      <p class="muted">{{t "risk.line" .Badge.Label .Badge.Why}}</p>
-    </details>
-    {{end}}
+{{$session := .Session}}
+<details class="card granted{{if .Writes}} has-write{{end}}{{if .High}} high{{end}}" data-key="{{$session}}/*">
+  <summary>
+    <span class="g-row1"><span class="who">{{if .Name}}{{.Name}}{{else}}{{.Session}}{{end}}</span>{{if .Name}} <span class="muted">{{.Session}}</span>{{end}} {{if .Writes}}<span class="access write">✎ {{t "home.has_write"}}</span>{{else}}<span class="access read">👁 {{t "home.read_only"}}</span>{{end}}</span>
+    <span class="g-row2"><span><b>{{.N}}</b> {{if eq .N 1}}{{t "home.c_grant"}}{{else}}{{t "home.c_grants"}}{{end}}{{if and .Reads .Writes}} ({{.Reads}} 👁 · {{.Writes}} ✎){{end}}</span>{{if .Highs}} <span class="risk high">{{.Highs}} {{t "risk.high"}}</span>{{end}}{{if .Mediums}} <span class="risk medium">{{.Mediums}} {{t "risk.medium"}}</span>{{end}}{{if .Lows}} <span class="risk low">{{.Lows}} {{t "risk.low"}}</span>{{end}} <span>{{t "home.until_left" .FirstEnd .FirstLeft}}</span> {{if .LastUse}}<span>{{t "home.c_used" .LastUse}}</span>{{if .Unused}} <span class="warn">{{t "home.c_unused" .Unused}}</span>{{end}}{{else}}<span class="warn">{{t "home.c_never"}}</span>{{end}}</span>
+    {{if .Recent}}<span class="g-row3">{{t "home.recent"}}: {{range $i, $r := .Recent}}{{if $i}} · {{end}}<span class="secret" title="{{$r.Badge.Name}}">{{$r.Tail}}</span> {{$r.LastUse}}{{end}}</span>{{end}}
+  </summary>
+  {{range .Items}}
+  <details data-key="{{$session}}/{{.Badge.Name}}">
+    <summary>
+      <span>{{template "badge" .Badge}}</span>
+      <span class="muted">{{t "home.grant_line" .Until .Left .LastUse}}</span>
+    </summary>
+    {{if .Reason}}<p class="reason">{{.Reason}}</p>
+    <p class="muted">{{t "reason.unverified"}}</p>
+    {{else}}<p class="muted">{{t "reason.none_granted"}}</p>{{end}}
+    <p class="muted">{{t "risk.line" .Badge.Label .Badge.Why}}</p>
   </details>
+  {{end}}
   <form method="post" action="/revoke" data-confirm="{{t "home.revoke_one_confirm"}}">
     <input type="hidden" name="who" value="{{.Session}}"><button class="danger">{{t "home.revoke_one"}}</button>
   </form>
-</article>
+</details>
 {{end}}
 {{if gt (len .Open) 1}}
 <form method="post" action="/revoke" data-confirm="{{t "home.revoke_all_confirm"}}">
