@@ -50,8 +50,10 @@ type Config struct {
 	// serial numbers, and MFACodeCommand is the command shown to copy a
 	// code: {serial} and {account} ("Issuer:account", quoted) are filled,
 	// e.g. ykman --device {serial} oath accounts code -s {account}.
-	MFADevices     map[string]string `json:"mfa_devices,omitempty"`
-	MFACodeCommand string            `json:"mfa_code_command,omitempty"`
+	MFADevices map[string]string `json:"mfa_devices,omitempty"`
+	// Cards give some credentials the look of their service (see Card).
+	Cards          []Card `json:"cards,omitempty"`
+	MFACodeCommand string `json:"mfa_code_command,omitempty"`
 	// StoreKeyCommand is shown on the vault page, to store the vault key
 	// for the enabled passkeys from where that key is kept. Default: the
 	// plain store-vault-key command.
@@ -141,6 +143,9 @@ func NewServer(cfg *Config, opts Options) (*Server, *Login, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := validateCards(cfg.Cards); err != nil {
+		return nil, nil, err
+	}
 	risks, err := LoadRisks(cfg.Risks)
 	if err != nil {
 		return nil, nil, err
@@ -182,6 +187,7 @@ func NewServer(cfg *Config, opts Options) (*Server, *Login, error) {
 		tr:              tr,
 		pages:           pages,
 		mfaDevices:      cfg.MFADevices,
+		cards:           cfg.Cards,
 		mfaCommand:      cfg.MFACodeCommand,
 		storeKeyCommand: cfg.StoreKeyCommand,
 	}

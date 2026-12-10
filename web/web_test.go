@@ -768,7 +768,8 @@ func TestGroupBoxesWithPasskey(t *testing.T) {
 	e.registered(newDevice(true))
 	e.fake.requests[0].Credentials = []string{"a/b/x", "a/b/y", "a/c"}
 	page := e.do("GET", "/request/abc123", "").Body.String()
-	if strings.Count(page, `class="choice group-choice"`) != 2 || strings.Count(page, `class="choice" name="choice:`) != 9 {
+	// Two prefix groups and the section (all three can change something).
+	if strings.Count(page, `class="choice group-choice"`) != 3 || strings.Count(page, `class="choice" name="choice:`) != 9 {
 		t.Fatalf("a group or a credential without its three choices:\n%s", page)
 	}
 	if !strings.Contains(page, `id="quarantine" name="quarantine" value="1" form="deny" checked`) {
@@ -932,5 +933,131 @@ func TestDenyingKeepsWhatStaysOpen(t *testing.T) {
 	}
 	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "Em aberto, esperando: ssh:git, github.") {
 		t.Errorf("the notice does not say what stays waiting: %q", loc)
+	}
+}
+
+// What only reads comes first on the request page, apart from what can
+// change something, and each takes a duration of its own.
+func TestRequestPageSplitsReadFromWrite(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	e.registered(newDevice(true))
+	e.server.risks["org/git/app/read"] = Risk{Risk: "low", Why: "reads one repository", Access: "read"}
+	e.fake.requests[0].Credentials = []string{"ssh:git", "git-org", "org/git/app/read"}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	read, write := strings.Index(page, `<section class="access-section read">`), strings.Index(page, `<section class="access-section write">`)
+	if read < 0 || write < read {
+		t.Fatalf("sections out of order (read %d, write %d):\n%s", read, write, page)
+	}
+	for name, inRead := range map[string]bool{"git-org": true, "org/git/app/read": true, "ssh:git": false} {
+		if at := strings.Index(page, `title="`+name+`"`); at < 0 || (at < write) != inRead {
+			t.Fatalf("%s in the wrong section", name)
+		}
+	}
+	// The read section answers its two credentials at once; the write one
+	// has a single credential, which has its own choice.
+	if strings.Count(page, `class="choice group-choice"`) != 1 || !strings.Contains(page, "2 segredos · só leem, não alteram nada") {
+		t.Fatalf("section heads:\n%s", page)
+	}
+	for _, want := range []string{`<div class="durations" data-for="read">`, `<div class="durations" data-for="write">`,
+		"Prazo da leitura · o agente sugeriu 4 h", "Prazo da escrita · o agente sugeriu 4 h"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("without %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `data-for="all"`) || strings.Count(page, `class="duration chosen"`) != 2 {
+		t.Fatal("each access wants its own row of durations, with the suggestion chosen")
+	}
+	home := e.do("GET", "/", "").Body.String()
+	if !strings.Contains(home, "2 de leitura") || !strings.Contains(home, "1 de escrita") {
+		t.Fatalf("the card does not count read and write:\n%s", home)
+	}
+	// One access only: one row, as before.
+	e.fake.requests[0].Credentials = []string{"git-org", "org/git/app/read"}
+	page = e.do("GET", "/request/abc123", "").Body.String()
+	if !strings.Contains(page, `data-for="all"`) || strings.Contains(page, "access-section write") {
+		t.Fatalf("a request that only reads:\n%s", page)
+	}
+}
+
+// With a duration of its own for what can change something, a request is
+// answered in two steps: what only reads, the rest kept waiting, then the rest.
+func TestApprovingReadAndWriteForDifferentTimes(t *testing.T) {
+	e := newEnv(t, "pt-BR")
+	d := newDevice(true)
+	e.registered(d)
+	e.addRequest("def456", []string{"github"}, 0)
+	token, sig := e.signApproval(d, `{"requests":["abc123","def456"],"seconds":14400,"seconds_write":300}`)
+	rec := e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", rec.Code, rec.Body)
+	}
+	if got := strings.Join(e.fake.approved, ","); got != "abc123 4h0m0s only=git-org keep=ssh:git,abc123 5m0s only=ssh:git,def456 5m0s" {
+		t.Fatalf("approved = %q", got)
+	}
+	if !strings.Contains(rec.Body.String(), "Liberado: leitura por 4 h, escrita por 5 min") {
+		t.Fatalf("notice: %s", rec.Body)
+	}
+	// The same time for both is one answer, as before; a time out of the list is refused.
+	e.fake.approved = nil
+	token, sig = e.signApproval(d, `{"request":"abc123","seconds":3600,"seconds_write":3600}`)
+	e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig)
+	if got := strings.Join(e.fake.approved, ","); got != "abc123 1h0m0s" {
+		t.Fatalf("approved = %q", got)
+	}
+	if rec := e.do("POST", "/approve/begin", `{"request":"abc123","seconds":3600,"seconds_write":7}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("write duration out of the list: %d", rec.Code)
+	}
+	// What is kept or left out stays so in both steps.
+	e.fake.approved = nil
+	e.fake.requests[0].Credentials = []string{"git-org", "ssh:git", "github", "aws:root"}
+	token, sig = e.signApproval(d, `{"request":"abc123","seconds":3600,"seconds_write":300,"only":["git-org","ssh:git"],"keep":["github"]}`)
+	e.do("POST", "/approve/finish?token="+url.QueryEscape(token), sig)
+	if got := strings.Join(e.fake.approved, ","); got != "abc123 1h0m0s only=git-org keep=github+ssh:git,abc123 5m0s only=ssh:git keep=github" {
+		t.Fatalf("approved = %q", got)
+	}
+}
+
+func TestCardsReadTheNameOfAService(t *testing.T) {
+	cards := []Card{
+		{Kind: "github", Pattern: "{org}/github/api-token/{scope}"},
+		{Kind: "github", Pattern: "{org}/github/{owner}/{repo}/{access}"},
+		{Kind: "aws", Pattern: "{org}/aws/{account}/{role}"},
+	}
+	if err := validateCards(cards); err != nil {
+		t.Fatal(err)
+	}
+	c := cardFor(cards, "me/github/someone/app/write")
+	if c == nil || c.Kind != "github" || c.Brand != "GitHub" || c.Org != "me" || strings.Join(c.Title, "/") != "someone/app" || c.What != "write" {
+		t.Fatalf("%+v", c)
+	}
+	// The first pattern that matches; without a title, what it gives is the title.
+	if c := cardFor(cards, "me/github/api-token/all-repos"); c == nil || strings.Join(c.Title, "/") != "all-repos" || c.What != "" {
+		t.Fatalf("%+v", c)
+	}
+	if c := cardFor(cards, "work/aws/prod/role-read"); c == nil || c.Kind != "aws" || c.Title[0] != "prod" || c.What != "role-read" {
+		t.Fatalf("%+v", c)
+	}
+	if cardFor(cards, "me/gitlab/x/y/z") != nil || cardFor(cards, "me/aws/prod") != nil {
+		t.Fatal("a name that matches no pattern got a card")
+	}
+	for _, bad := range []Card{{Kind: "gitlab", Pattern: "{org}/x"}, {Kind: "aws", Pattern: "a/b"}, {Kind: "aws", Pattern: "a/x{b}/c"}} {
+		if validateCards([]Card{bad}) == nil {
+			t.Fatalf("%+v accepted", bad)
+		}
+	}
+	// On the pages: the request card and the list of what is open.
+	e := newEnv(t, "pt-BR")
+	e.server.cards = cards
+	e.fake.requests[0].Credentials = []string{"me/github/someone/app/write"}
+	page := e.do("GET", "/request/abc123", "").Body.String()
+	for _, want := range []string{`<div class="brand-card kind-github">`, `<span class="brand-chip">GitHub</span> <span class="brand-org">me</span>`,
+		`<p class="brand-what">write</p>`, `class="secret-name under-card" title="me/github/someone/app/write"`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("without %q:\n%s", want, page)
+		}
+	}
+	e.fake.grants = []broker.Grant{{Principal: "S-2", Credential: "work/aws/prod/role-read", Until: e.server.now().Add(time.Hour)}}
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<span class="brand-chip kind-aws">AWS</span>`) {
+		t.Fatalf("the open grant has no chip:\n%s", home)
 	}
 }
