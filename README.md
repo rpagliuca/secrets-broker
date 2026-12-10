@@ -835,9 +835,10 @@ that matches a name is used. The panel has the mark of `ansible`,
 pages: its piece shows the first two letters. A `label` on a known kind
 replaces its name and keeps the mark.
 
-`"orgs"` gives the owners a name and a colour. The pieces of an owner take
-its colour (filled where the permission can change something, pale where it
-only reads), so whose a permission is shows before it is read:
+`"orgs"` gives the owners a name and a colour. The colour is on the card,
+never on the mark of a service: the band of a service is tinted with the
+colour of its owner, the owner's name takes it, and the left edge of a card
+shows the colours of the owners it holds permissions of:
 
 ```json
 "orgs": [

@@ -1143,6 +1143,15 @@ func TestOrgsAndLabelsDressACard(t *testing.T) {
 	if strings.Contains(page, " style=") || !strings.Contains(page, `<link rel="stylesheet" href="/static/orgs.css">`) {
 		t.Fatalf("an inline style, or no stylesheet of the owners:\n%s", page)
 	}
+	// The colour is on the card, not on the mark: the box of a service
+	// takes the class of its owner, and the card of the request has an edge
+	// with one part for each owner.
+	if !strings.Contains(page, `<div class="provider org-0">`) || !strings.Contains(page, `<div class="provider">`) {
+		t.Fatalf("the box of a service without the class of its owner:\n%s", page)
+	}
+	if home := e.do("GET", "/", "").Body.String(); !strings.Contains(home, `<a class="card pending summary-card edged" href="/request/abc123"><span class="org-edge"><i class="org-0"></i></span>`) {
+		t.Fatalf("the card of the request has no edge:\n%s", home)
+	}
 	// The same service of two owners is two pieces on the home page.
 	home := e.do("GET", "/", "").Body.String()
 	for _, want := range []string{

@@ -18,7 +18,7 @@
   <section class="access-section {{.Access}}">
   {{template "access-head" .}}
   {{range .Providers}}
-  <div class="provider">
+  <div class="provider{{with .OrgClass}} {{.}}{{end}}">
     {{template "provider-head" (dict "P" . "Access" $access)}}
     <div class="provider-body">
     {{range .Targets}}
