@@ -169,6 +169,7 @@ func TestProxyNeedsAGrant(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		io.Copy(io.Discard, resp.Body) // read to the end, so the transport reuses the tunnel
 		resp.Body.Close()
 		return resp.StatusCode
 	}
