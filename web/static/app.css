@@ -25,8 +25,8 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 .muted { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 p.muted { margin: 2px 0 8px; }
 .empty { color: var(--muted); }
-.notice { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 8px; padding: 10px 12px; }
-.notice.error { border-left-color: var(--danger); }
+.notice { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--muted); }
+.notice.error { color: var(--danger); border-color: var(--danger); }
 ul.credentials { margin: 6px 0 12px; padding-left: 20px; }
 ul.lines { list-style: none; margin: 0; padding: 0; }
 ul.lines li { padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }

@@ -7,6 +7,7 @@
 package web
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -1100,22 +1101,31 @@ func (s *Server) clock(t, now time.Time) string {
 	return t.Format(s.tr.T("time.other_day"))
 }
 
-// noticeContext says, in a notice, whose request it was and what it took:
-// ": client name (id), a, b". Empty without a known request.
-func noticeContext(p broker.Request, credentials []string) string {
-	who := p.Principal.Name
-	if p.Principal.ID != "" {
-		who = strings.TrimSpace(who + " (" + p.Principal.ID + ")")
+// noticeContext says, in a notice, whose request it was and how much it
+// took, in the way of the panel's other lines: " · client name · 2
+// permissions". The names of the credentials are on the page already.
+func (s *Server) noticeContext(p broker.Request, credentials []string) string {
+	out := ""
+	if who := cmp.Or(p.Principal.Name, p.Principal.ID); who != "" {
+		out += " · " + who
 	}
-	parts := []string{}
-	if who != "" {
-		parts = append(parts, who)
+	switch n := len(credentials); n {
+	case 0:
+	case 1:
+		out += " · " + s.tr.T("notice.count_one")
+	default:
+		out += " · " + s.tr.T("notice.count_n", n)
 	}
-	parts = append(parts, credentials...)
-	if len(parts) == 0 {
+	return out
+}
+
+// noticeKept is the end of a notice for what stays waiting: " · 2 still
+// waiting".
+func (s *Server) noticeKept(kept []string) string {
+	if len(kept) == 0 {
 		return ""
 	}
-	return ": " + strings.Join(parts, ", ")
+	return " · " + s.tr.T("request.kept", len(kept))
 }
 
 // Short writes a duration for a page: "5 min", "4 h", "1 h 30 min".
@@ -1240,12 +1250,11 @@ func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
 		back(w, r, "/", s.tr.T("request.gone"))
 		return
 	}
-	notice := s.tr.T("deny.done") + noticeContext(first, refused) + "."
-	if len(kept) > 0 {
-		notice += " " + s.tr.T("request.kept", strings.Join(kept, ", "))
-	}
+	notice := s.tr.T("deny.done") + s.noticeContext(first, refused) + s.noticeKept(kept)
 	if !keepCooldown(r) {
-		notice += s.endCooldown(r, first, refused, "deny.no_cooldown_told", "deny.no_cooldown")
+		if more := s.endCooldown(r, first, refused, "deny.no_cooldown_told", "deny.no_cooldown"); more != "" {
+			notice += "." + more
+		}
 	}
 	back(w, r, "/", notice)
 }
@@ -1526,12 +1535,11 @@ func (s *Server) approveFinish(w http.ResponseWriter, r *http.Request) {
 	case usedWrite:
 		notice = s.tr.T("approve.done", Short(a.WriteDuration))
 	}
-	notice += noticeContext(first, granted) + "."
-	if len(kept) > 0 {
-		notice += " " + s.tr.T("request.kept", strings.Join(kept, ", "))
-	}
+	notice += s.noticeContext(first, granted) + s.noticeKept(kept)
 	if a.NoCooldown && len(refused) > 0 {
-		notice += s.endCooldown(r, first, refused, "approve.no_cooldown_told", "approve.no_cooldown")
+		if more := s.endCooldown(r, first, refused, "approve.no_cooldown_told", "approve.no_cooldown"); more != "" {
+			notice += "." + more
+		}
 	}
 	reply(w, map[string]string{"notice": notice})
 }

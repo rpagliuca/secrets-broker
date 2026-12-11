@@ -924,7 +924,7 @@ func TestApprovingRequestsTogetherWithKeep(t *testing.T) {
 	if got := strings.Join(e.fake.denied, ","); got != "def456 keep=github" {
 		t.Fatalf("denied = %q", got)
 	}
-	if !strings.Contains(rec.Body.String(), "Em aberto, esperando: github, git-x.") {
+	if !strings.Contains(rec.Body.String(), "· 2 em aberto") {
 		t.Fatalf("the notice does not say what stays waiting: %s", rec.Body)
 	}
 	// Nothing granted: refused as a whole is not an approval.
@@ -947,7 +947,7 @@ func TestDenyingKeepsWhatStaysOpen(t *testing.T) {
 	if got := strings.Join(e.fake.denied, ","); got != "abc123 keep=ssh:git" {
 		t.Fatalf("denied = %q", got)
 	}
-	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "Em aberto, esperando: ssh:git, github.") {
+	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "· 2 em aberto") {
 		t.Errorf("the notice does not say what stays waiting: %q", loc)
 	}
 }
@@ -1006,7 +1006,7 @@ func TestApprovingReadAndWriteForDifferentTimes(t *testing.T) {
 	if got := strings.Join(e.fake.approved, ","); got != "abc123 4h0m0s only=git-org keep=ssh:git,abc123 5m0s only=ssh:git,def456 5m0s" {
 		t.Fatalf("approved = %q", got)
 	}
-	if !strings.Contains(rec.Body.String(), "Liberado: leitura por 4 h, escrita por 5 min") {
+	if !strings.Contains(rec.Body.String(), "Liberado · leitura por 4 h, escrita por 5 min") {
 		t.Fatalf("notice: %s", rec.Body)
 	}
 	// The same time for both is one answer, as before; a time out of the list is refused.
