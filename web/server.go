@@ -28,6 +28,9 @@ import (
 	"github.com/rpagliuca/secrets-broker/broker"
 )
 
+// faviconPath is the only response whose policy allows an inline style.
+const faviconPath = "/static/favicon.svg"
+
 //go:embed pages/*.html static/*
 var files embed.FS
 
@@ -116,7 +119,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /passkey/register/finish", s.registerFinish)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		csp := "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		if r.URL.Path == faviconPath {
+			// The favicon follows the theme with a <style> of its own; as an
+			// image it runs no script.
+			csp += "; style-src 'unsafe-inline'"
+		}
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		// same-origin, not no-referrer: with no-referrer the browser sends
 		// "Origin: null" on form posts, and the check below refuses it.

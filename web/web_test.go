@@ -1233,3 +1233,20 @@ func TestHomeSumsUpWhatEachClientHoldsOpen(t *testing.T) {
 		t.Fatalf("empty home:\n%s", home)
 	}
 }
+
+// The favicon follows the theme with an inline <style>; only its response
+// allows that, and the pages keep the strict policy.
+func TestFaviconAloneAllowsInlineStyle(t *testing.T) {
+	e := newEnv(t, "")
+	icon := e.do(http.MethodGet, faviconPath, "")
+	if icon.Code != http.StatusOK || !strings.Contains(icon.Header().Get("Content-Security-Policy"), "style-src 'unsafe-inline'") {
+		t.Fatalf("favicon: %d, policy %q", icon.Code, icon.Header().Get("Content-Security-Policy"))
+	}
+	if !strings.Contains(icon.Body.String(), "prefers-color-scheme:dark") {
+		t.Fatal("favicon does not follow the theme")
+	}
+	page := e.do(http.MethodGet, "/", "")
+	if p := page.Header().Get("Content-Security-Policy"); strings.Contains(p, "unsafe-inline") {
+		t.Fatalf("page policy allows inline style: %q", p)
+	}
+}
