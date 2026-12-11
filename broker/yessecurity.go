@@ -111,8 +111,8 @@ func (cr *Credential) validateYESSecurity() error {
 	if slices.Contains(cr.Hosts, login.Host) {
 		return fmt.Errorf("credential %q: the security service %s must not be one of the credential's hosts", cr.Name, login.Host)
 	}
-	if y.MFA && (len(cr.Scopes) > 0 || strings.Contains(cr.Name, "{")) {
-		return fmt.Errorf("credential %q: yes_security with mfa takes no scopes and no {repo} name: the code opens one token for the credential", cr.Name)
+	if y.MFA && strings.Contains(cr.Name, "{") {
+		return fmt.Errorf("credential %q: yes_security with mfa takes no {repo} name: the code opens one token for the credential", cr.Name)
 	}
 	return nil
 }
@@ -157,10 +157,14 @@ func (s *Server) yesToken(ctx context.Context, p Principal, cred *Credential, se
 	if cred.YESSecurity.MFA {
 		// The token was opened with the one-time code when the request
 		// was approved. The broker cannot open another on its own.
+		// Every grant that rode on it ends: the credential's own and
+		// those of its scopes.
 		if e, ok := s.Approver.(interface {
 			End(principal, credential, why string)
 		}); ok {
-			e.End(p.ID, cred.Name, "the token opened with the one-time code is over")
+			for _, name := range append([]string{cred.Name}, s.heldScopes(p, cred)...) {
+				e.End(p.ID, name, "the token opened with the one-time code is over")
+			}
 		}
 		return yesSession{}, nil, errYESCodeOver
 	}
@@ -193,11 +197,19 @@ func (s *Server) yesKeep(key string, sess yesSession) {
 }
 
 // yesWithCode reports the yes_security credential with mfa that a grant
-// name stands for, or nil.
+// name stands for, or nil: the credential itself or one of its scopes. A
+// scope is granted with the code too, and its grant rides on the token the
+// code opens; what the scope allows is still judged on every request.
 func (c *Config) yesWithCode(credential string) *Credential {
 	for i := range c.Credentials {
 		cr := &c.Credentials[i]
-		if cr.Name == credential && cr.Scheme == "yes_security" && cr.YESSecurity != nil && cr.YESSecurity.MFA {
+		if cr.Scheme != "yes_security" || cr.YESSecurity == nil || !cr.YESSecurity.MFA {
+			continue
+		}
+		if cr.Name == credential {
+			return cr
+		}
+		if sc, _ := cr.scopeFor(credential); sc != nil {
 			return cr
 		}
 	}

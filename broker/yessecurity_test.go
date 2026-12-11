@@ -325,15 +325,76 @@ func TestYESSecurityWithMFASignsInOnlyWithTheTypedCode(t *testing.T) {
 	}
 }
 
-func TestYESSecurityMFANeedsApprovalAndNoScopes(t *testing.T) {
+func TestYESSecurityMFANeedsApproval(t *testing.T) {
 	cred := yesCred()
 	cred.YESSecurity.MFA = true
 	cfg := &Config{Credentials: []Credential{cred}}
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "needs approval") {
 		t.Fatalf("without approval: %v", err)
 	}
-	cred.Scopes = []Scope{{Name: "read"}}
-	if err := cred.validateYESSecurity(); err == nil || !strings.Contains(err.Error(), "no scopes") {
-		t.Fatalf("with scopes: %v", err)
+}
+
+// A scope of a credential with mfa is granted with the code, rides on the
+// token it opens, and allows only its rules; when the token is over, the
+// grant of the scope ends with it.
+func TestYESSecurityMFAScope(t *testing.T) {
+	p := &yesPlatform{valid: map[string]bool{}, exp: time.Now().Add(2 * time.Hour).Unix(), mfa: "123456"}
+	h := newYESHarness(t, p)
+	withMFA := yesCred()
+	withMFA.YESSecurity.MFA = true
+	withMFA.Scopes = []Scope{{Name: "svc-filter", Rules: []ScopeRule{
+		{Methods: []string{"POST"}, Paths: []string{"/objects/_filter"}},
+	}}}
+	if err := h.srv.SetConfig(&Config{Credentials: []Credential{withMFA}, Approval: &Approval{Durations: []Duration{Duration(time.Hour)}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !h.srv.needsCode("svc-filter") {
+		t.Fatal("a scope of a credential with mfa must ask the approver for the code")
+	}
+	g, clk, _, _ := newTestGrants()
+	// The grant ends with the token: the test clock must be before it.
+	clk.t = time.Now()
+	g.CodeHooks(h.srv.needsCode, h.srv.unlockWithCode)
+	h.srv.Approver = g
+	a := Principal{ID: "agent-a", Groups: []string{"team-a"}}
+	id, err := g.Request(a, []string{"svc-filter"}, []string{goodHost}, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Decide(id, time.Hour, "test"); err == nil {
+		t.Fatal("granting the scope without the code must fail")
+	}
+	if err := g.DecideWith(id, time.Hour, "test", map[string]string{"svc-filter": "123456"}); err != nil {
+		t.Fatal(err)
+	}
+	if p.logins != 1 {
+		t.Fatalf("logins = %d, want 1", p.logins)
+	}
+	if code := raw(t, h, "POST", "/objects/_filter"); code != http.StatusOK {
+		t.Fatalf("POST /objects/_filter = %d, want 200", code)
+	}
+	for _, tc := range []struct{ method, uri string }{
+		{"POST", "/objects"},
+		{"PATCH", "/objects/x"},
+		{"GET", "/objects/_filter"},
+		{"POST", "/objects/_filter/"},
+		{"POST", "/objects/_filter/../x"},
+		{"POST", "/objects//_filter"},
+		{"POST", "/objects/_filter;x"},
+	} {
+		if code := raw(t, h, tc.method, tc.uri); code != http.StatusForbidden {
+			t.Errorf("%s %s = %d, want 403", tc.method, tc.uri, code)
+		}
+	}
+
+	// The token is over: the grant of the scope ends with it.
+	cfg, _ := h.srv.state()
+	cred := cfg.Credentials[0]
+	h.srv.cacheMu.Lock()
+	delete(h.srv.yesCache, yesKey(a, &cred))
+	h.srv.cacheMu.Unlock()
+	raw(t, h, "POST", "/objects/_filter")
+	if g.Granted("agent-a", "svc-filter") {
+		t.Fatal("the grant of the scope outlived the token opened with the code")
 	}
 }
