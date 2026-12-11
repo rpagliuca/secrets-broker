@@ -1,6 +1,6 @@
 {{define "head"}}{{template "page-start" .}}
 <header>
-  <a class="brand" href="/">secrets-broker</a>
+  <a class="brand" href="/">{{template "logo"}}</a>
   <nav><a href="/">{{t "nav.now"}}</a> <a href="/usage">{{t "nav.usage"}}</a> <a href="/vault">{{t "nav.vault"}}</a> <a href="/passkey">{{t "nav.passkey"}}</a> <a href="/login/out">{{t "nav.sign_out"}}</a></nav>
 </header>
 {{template "content-start" .}}{{end}}
@@ -8,7 +8,7 @@
 {{define "head-focus"}}{{template "page-start" .}}
 <header class="focus">
   <a class="brand" href="/">← {{t "nav.back"}}</a>
-  <span class="muted">secrets-broker</span>
+  <span class="brand-small">{{template "logo"}}</span>
 </header>
 {{template "content-start" .}}{{end}}
 
